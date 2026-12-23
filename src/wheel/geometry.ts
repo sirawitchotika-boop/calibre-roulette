@@ -408,7 +408,7 @@ interface SectorEntry {
   wedgeMat: THREE.MeshPhysicalMaterial;
   baseColor: THREE.Color;
   labelMesh: THREE.Mesh | null;
-  labelMat: THREE.MeshBasicMaterial | null;
+  labelMat: THREE.MeshStandardMaterial | null;
   currentLift: number;
   currentDim: number;
 }
@@ -1174,10 +1174,10 @@ export class HorologicalWheel {
       entryGroup.add(wedgeMesh);
 
       let labelMesh: THREE.Mesh | null = null;
-      let labelMat: THREE.MeshBasicMaterial | null = null;
+      let labelMat: THREE.MeshStandardMaterial | null = null;
       if (builtLabels && builtLabels[i]) {
         labelMesh = builtLabels[i].mesh;
-        if (labelMesh.material instanceof THREE.MeshBasicMaterial) {
+        if (labelMesh.material instanceof THREE.MeshStandardMaterial) {
           labelMat = labelMesh.material;
         }
         entryGroup.add(labelMesh);
@@ -1333,6 +1333,7 @@ export class HorologicalWheel {
       if (entry.labelMat) {
         const textBrightness = !hasWinner ? 1.0 : isWinner ? 1.12 : 0.78;
         entry.labelMat.color.setScalar(textBrightness);
+        entry.labelMat.emissiveIntensity = !hasWinner ? 0.16 : isWinner ? 0.28 : 0.08;
       }
     }
 

@@ -385,6 +385,7 @@ function createSapphireFresnelMaterial(): THREE.ShaderMaterial {
       uRimColor: { value: new THREE.Color('#D9E7FF') },
       uStreakColor: { value: new THREE.Color('#FFF5E6') },
       uStrength: { value: 0.22 },
+      uZoomFade: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldNormal;
@@ -402,6 +403,7 @@ function createSapphireFresnelMaterial(): THREE.ShaderMaterial {
       uniform vec3 uRimColor;
       uniform vec3 uStreakColor;
       uniform float uStrength;
+      uniform float uZoomFade;
       varying vec3 vWorldNormal;
       varying vec3 vWorldPos;
       varying vec2 vUv;
@@ -413,11 +415,14 @@ function createSapphireFresnelMaterial(): THREE.ShaderMaterial {
         // Grazing-angle Fresnel rim highlight (zero transmission pass)
         float fresnel = pow(1.0 - ndotv, 4.0) * uStrength;
 
-        // Faint diagonal studio reflection streak that never obscures text clarity
+        // Faint diagonal studio reflection streak that fades cleanly out in macro zoom
+        // so the open-heart movement reads through crystal-clear AR sapphire
         float diag = (vUv.x - 0.5) * 0.78 + (vUv.y - 0.5) * 0.62;
         float streak = exp(-pow((diag + 0.14) / 0.085, 2.0)) * 0.055;
         float edgeMask = smoothstep(0.55, 0.98, length(vUv - 0.5) * 2.0);
-        streak *= (0.35 + 0.65 * edgeMask);
+        float fade = clamp(uZoomFade, 0.0, 1.0);
+        float centerClear = mix(0.35 + 0.65 * edgeMask, edgeMask * 0.45, fade);
+        streak *= centerClear;
 
         vec3 col = uRimColor * fresnel + uStreakColor * streak;
         float alpha = clamp(fresnel + streak, 0.0, 0.32);

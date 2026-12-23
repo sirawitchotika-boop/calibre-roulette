@@ -6,6 +6,7 @@ export class HorologicalFoley {
   private whirGain: GainNode | null = null;
   private soundEnabled = true;
   private lastVibrateMs = 0;
+  private microTickParity = false;
 
   public setEnabled(enabled: boolean): void {
     this.soundEnabled = enabled;
@@ -149,6 +150,58 @@ export class HorologicalFoley {
     const targetGain = Math.min(0.04, (omegaAbs / 24) * 0.035);
     this.whirFilter.frequency.setTargetAtTime(centerFreq, now, 0.04);
     this.whirGain.gain.setTargetAtTime(targetGain, now, 0.05);
+  }
+
+  /**
+   * Proximity 4 Hz (8 beats/sec) mechanical watch-tick foley.
+   * Completely silent below 1.75x zoom and capped at gain <= 0.016 at macro zoom.
+   */
+  public playMicroTick(zoomFactor: number): void {
+    if (zoomFactor < 1.75) return;
+    if (!this.soundEnabled || !this.ctx || !this.noiseBuffer) return;
+    if (this.ctx.state !== 'running') return;
+
+    const prox = Math.min(1, Math.max(0, (zoomFactor - 1.75) / 1.45));
+    const gainLevel = Math.min(0.016, prox * prox * 0.016);
+    if (gainLevel < 0.0005) return;
+
+    this.microTickParity = !this.microTickParity;
+    const isTick = this.microTickParity;
+    const now = this.ctx.currentTime;
+
+    // Tiny filtered metallic hairspring impulse
+    const burst = this.ctx.createBufferSource();
+    burst.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = isTick ? 3950 : 3280;
+    bp.Q.value = 5.0;
+
+    const burstGain = this.ctx.createGain();
+    burstGain.gain.setValueAtTime(0.0001, now);
+    burstGain.gain.linearRampToValueAtTime(gainLevel, now + 0.0004);
+    burstGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.0055);
+
+    burst.connect(bp);
+    bp.connect(burstGain);
+    burstGain.connect(this.ctx.destination);
+    burst.start(now, Math.random() * 0.8, 0.009);
+
+    // Subtle alternating tick/tock pallet stone resonance
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isTick ? 2480 : 2120, now);
+
+    const oscGain = this.ctx.createGain();
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.linearRampToValueAtTime(gainLevel * 0.45, now + 0.0004);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.011);
+
+    osc.connect(oscGain);
+    oscGain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.014);
   }
 
   public playSettleChime(): void {

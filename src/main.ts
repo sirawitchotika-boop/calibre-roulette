@@ -43,7 +43,14 @@ function bootstrap(): void {
   let rafId = 0;
   let isLoopRunning = false;
   let lastTimestamp = performance.now();
+  let lastInteractionMs = performance.now();
+  let elapsedMovementSec = 0;
   let idleFramesRemaining = 4;
+  const macroTargetVec = new THREE.Vector3();
+
+  const noteInteraction = (): void => {
+    lastInteractionMs = performance.now();
+  };
 
   const wake = (extraFrames = 4): void => {
     idleFramesRemaining = Math.max(idleFramesRemaining, extraFrames);
@@ -66,6 +73,7 @@ function bootstrap(): void {
       foley.playSettleChime();
       hud.update(store.getState(), false);
       sheets.refreshIfOpen();
+      noteInteraction();
       wake(48);
     },
   });
@@ -74,12 +82,14 @@ function bootstrap(): void {
 
   // ── HUD & Slide-Up Sheets ──
   const sheets = new CalibreSheets(hudRoot, store, () => {
+    noteInteraction();
     wake(6);
   });
 
   const triggerSpin = (): void => {
     foley.unlock();
     cameraRig.enableGyroParallax();
+    noteInteraction();
     const state = store.getState();
 
     if (physics.spinning) {
@@ -101,26 +111,31 @@ function bootstrap(): void {
   const hud = new CalibreHud(hudRoot, {
     onOpenHistory: () => {
       foley.unlock();
+      noteInteraction();
       sheets.open('history');
     },
     onOpenEdit: () => {
       foley.unlock();
+      noteInteraction();
       sheets.open('edit');
     },
     onToggleCamera: () => {
       foley.unlock();
       cameraRig.enableGyroParallax();
+      noteInteraction();
       const next = store.toggleCameraMode();
       cameraRig.setMode(next);
       wake(36);
     },
     onToggleAudio: () => {
       foley.unlock();
+      noteInteraction();
       const enabled = store.toggleSound();
       foley.setEnabled(enabled);
     },
     onToggleSpeed: () => {
       foley.unlock();
+      noteInteraction();
       const next = store.getState().mode === 'dramatic' ? 'quick' : 'dramatic';
       store.setMode(next);
       physics.setMode(next);
@@ -130,6 +145,7 @@ function bootstrap(): void {
     onFocusMacro: (target) => {
       foley.unlock();
       cameraRig.enableGyroParallax();
+      noteInteraction();
       cameraRig.focusMacro(target);
       hud.setMacroState(cameraRig.getZoomFactor(), cameraRig.getActiveMacroPreset());
       wake(36);
@@ -143,6 +159,7 @@ function bootstrap(): void {
       winnerIndex = null;
       pins = wheel.rebuildSectors(state.slots, buildSectorLabels);
       physics.configure(pins, state.slots.length);
+      noteInteraction();
       wake(12);
     }
     hud.update(state, physics.spinning);
@@ -156,9 +173,11 @@ function bootstrap(): void {
     onUserGesture: () => {
       foley.unlock();
       cameraRig.enableGyroParallax();
+      noteInteraction();
       wake(8);
     },
     onZoomChange: () => {
+      noteInteraction();
       wake(24);
     },
     onCrownTap: triggerSpin,
@@ -169,6 +188,7 @@ function bootstrap(): void {
       store.markSpunOnce();
       physics.spinWithFlick(omega);
       hud.update(store.getState(), true);
+      noteInteraction();
       wake(16);
     },
     onScrub: (delta) => {
@@ -176,6 +196,7 @@ function bootstrap(): void {
       wheel.setWinnerIndex(null);
       physics.scrubToDelta(delta);
       hud.update(store.getState(), false);
+      noteInteraction();
       wake(12);
     },
     isSpinning: () => physics.spinning,
@@ -194,7 +215,7 @@ function bootstrap(): void {
     });
   }
 
-  // ── Resize & Idle Power Throttling ──
+  // ── Resize & Thermal/Battery Idle Power Throttling ──
   const tick = (now: number): void => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTimestamp) / 1000));
     lastTimestamp = now;
@@ -202,16 +223,34 @@ function bootstrap(): void {
     const physicsActive = physics.step(dt);
     foley.updateBearingWhir(Math.abs(physics.omega), physics.spinning);
     const camActive = cameraRig.update(dt);
-    hud.setMacroState(cameraRig.getZoomFactor(), cameraRig.getActiveMacroPreset());
+    const zoomFactor = cameraRig.getZoomFactor();
+    hud.setMacroState(zoomFactor, cameraRig.getActiveMacroPreset());
+
+    // Keep 4 Hz movement alive in macro zoom, while spinning, or within 8s of last interaction
+    const movementAlive =
+      cameraRig.isMacroActive() || physics.spinning || now - lastInteractionMs < 8000;
+    if (movementAlive) {
+      elapsedMovementSec += dt;
+    }
+    const beatTriggered = wheel.updateMechanicalHeartbeat(dt, elapsedMovementSec, movementAlive);
+    if (beatTriggered && !physics.spinning) {
+      foley.playMicroTick(zoomFactor);
+    }
+
     const wheelActive = wheel.updateVisuals(dt, physics.angle, physics.pawlAngle);
+    const zoomFade = THREE.MathUtils.clamp((zoomFactor - 1.0) / 1.6, 0, 1);
+    const sapphireFade = materials.sapphireSheen.uniforms.uZoomFade as THREE.IUniform<number>;
+    sapphireFade.value = zoomFade;
+
+    lighting.updateMacroLight(dt, zoomFactor, cameraRig.getTargetWorldPosition(macroTargetVec));
     const winWorld =
       winnerIndex !== null ? wheel.getWinnerWorldAngle(winnerIndex, physics.angle) : null;
     lighting.updateWinnerLight(dt, winnerIndex !== null, winWorld);
 
-    const anyActive = physicsActive || camActive || wheelActive;
+    const anyActive = physicsActive || camActive || wheelActive || movementAlive;
     if (anyActive) {
       pipeline.recordFrame(dt);
-      idleFramesRemaining = Math.max(idleFramesRemaining, 20);
+      idleFramesRemaining = Math.max(idleFramesRemaining, movementAlive ? 2 : 20);
     } else {
       idleFramesRemaining = Math.max(0, idleFramesRemaining - 1);
     }

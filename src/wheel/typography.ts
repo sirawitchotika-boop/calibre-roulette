@@ -73,7 +73,7 @@ function renderArcLabelTexture(
   sectorArcAngle: number,
   overlayArcAngle: number,
   bandHeightWorld: number
-): THREE.CanvasTexture {
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
   const label = formatLabel(labelRaw);
   const isShort = label.length <= 4;
 
@@ -86,6 +86,11 @@ function renderArcLabelTexture(
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = W;
+  bumpCanvas.height = H;
+  const bCtx = bumpCanvas.getContext('2d');
 
   if (ctx) {
     ctx.clearRect(0, 0, W, H);
@@ -141,17 +146,43 @@ function renderArcLabelTexture(
     ctx.fillStyle = PALETTE.ivoryText;
     ctx.fillText(label, cx, cy);
     ctx.restore();
+
+    // Derive embossed satin-gold inlay bump map cleanly from label alpha channel
+    if (bCtx) {
+      const srcData = ctx.getImageData(0, 0, W, H);
+      const bumpData = bCtx.createImageData(W, H);
+      const s = srcData.data;
+      const d = bumpData.data;
+      for (let i = 0; i < s.length; i += 4) {
+        const a = s[i + 3];
+        const v = Math.min(255, Math.round(a * 0.92 + 20));
+        d[i] = v;
+        d[i + 1] = v;
+        d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+      bCtx.putImageData(bumpData, 0, 0);
+    }
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-  return texture;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.minFilter = THREE.LinearMipmapLinearFilter;
+  bumpMap.magFilter = THREE.LinearFilter;
+  bumpMap.wrapS = THREE.ClampToEdgeWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.needsUpdate = true;
+
+  return { map, bumpMap };
 }
 
 export function buildSectorLabels(slots: readonly SlotItem[]): SectorLabelArtifact[] {
@@ -169,10 +200,16 @@ export function buildSectorLabels(slots: readonly SlotItem[]): SectorLabelArtifa
     const thetaStart = thetaCenter - overlayArc * 0.5;
     const thetaEnd = thetaCenter + overlayArc * 0.5;
 
-    const tex = renderArcLabelTexture(slot.label, step, overlayArc, bandHeightWorld);
+    const { map, bumpMap } = renderArcLabelTexture(slot.label, step, overlayArc, bandHeightWorld);
     const geo = createCurvedBandGeometry(thetaStart, thetaEnd, rInner, rOuter, y);
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex,
+    const mat = new THREE.MeshStandardMaterial({
+      map,
+      bumpMap,
+      bumpScale: 0.008,
+      metalness: 0.72,
+      roughness: 0.26,
+      emissive: new THREE.Color('#F5E8CE'),
+      emissiveIntensity: 0.16,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
@@ -186,7 +223,8 @@ export function buildSectorLabels(slots: readonly SlotItem[]): SectorLabelArtifa
     return {
       mesh,
       dispose: () => {
-        tex.dispose();
+        map.dispose();
+        bumpMap.dispose();
         geo.dispose();
         mat.dispose();
       },

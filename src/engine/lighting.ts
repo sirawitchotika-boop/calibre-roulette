@@ -7,7 +7,9 @@ export interface StudioLightingRig {
   rimLight: THREE.DirectionalLight;
   winnerSpot: THREE.SpotLight;
   winnerSpotTarget: THREE.Object3D;
+  macroLight: THREE.PointLight;
   updateWinnerLight: (dt: number, active: boolean, winnerWorldAngle: number | null) => void;
+  updateMacroLight: (dt: number, zoomFactor: number, targetWorld: THREE.Vector3) => void;
   dispose: () => void;
 }
 
@@ -148,7 +150,13 @@ export function createStudioLighting(
   winnerSpot.target = winnerSpotTarget;
   scene.add(winnerSpot);
 
+  // Lightweight macro inspection key-light (0 at 1.0x -> 0.85 at 3.0x+)
+  const macroLight = new THREE.PointLight('#FFF4E0', 0, 5.5, 2);
+  macroLight.position.set(0.35, 1.35, 0.45);
+  scene.add(macroLight);
+
   let currentSpotIntensity = 0;
+  let currentMacroIntensity = 0;
 
   return {
     envMap: envRT.texture,
@@ -156,6 +164,7 @@ export function createStudioLighting(
     rimLight,
     winnerSpot,
     winnerSpotTarget,
+    macroLight,
     updateWinnerLight(dt: number, active: boolean, winnerWorldAngle: number | null): void {
       const targetIntensity = active ? 2.2 : 0;
       const lambda = active ? 4.5 : 8.5;
@@ -170,10 +179,23 @@ export function createStudioLighting(
         winnerSpot.position.set(tx * 0.45, 5.2, tz * 0.45 + 0.5);
       }
     },
+    updateMacroLight(dt: number, zoomFactor: number, targetWorld: THREE.Vector3): void {
+      const zoomT = THREE.MathUtils.clamp((zoomFactor - 1.0) / 2.0, 0, 1);
+      const targetIntensity = zoomT * 0.85;
+      const k = 1 - Math.exp(-8.0 * Math.min(Math.max(dt, 0.001), 0.05));
+      currentMacroIntensity += (targetIntensity - currentMacroIntensity) * k;
+      macroLight.intensity = currentMacroIntensity < 0.008 ? 0 : currentMacroIntensity;
+      // Offset gently above and front-right of the macro target so sunken gears & bevels catch highlights
+      macroLight.position.set(
+        targetWorld.x + 0.36,
+        Math.max(1.05, targetWorld.y + 1.25),
+        targetWorld.z + 0.48
+      );
+    },
     dispose(): void {
       scene.environment = null;
       envRT.dispose();
-      scene.remove(keyLight, rimLight, winnerSpot, winnerSpotTarget);
+      scene.remove(keyLight, rimLight, winnerSpot, winnerSpotTarget, macroLight);
     },
   };
 }
