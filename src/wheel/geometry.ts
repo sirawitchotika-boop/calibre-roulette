@@ -427,6 +427,7 @@ export class HorologicalWheel {
   private readonly intermediateGearGroup = new THREE.Group();
   private readonly balanceWheelGroup = new THREE.Group();
   private readonly escapeWheelGroup = new THREE.Group();
+  private readonly palletForkGroup = new THREE.Group();
   private readonly materials: HorologicalMaterials;
   private hairspringMesh: THREE.Mesh | null = null;
   private pawlTorsionSpring: THREE.Mesh | null = null;
@@ -615,6 +616,55 @@ export class HorologicalWheel {
     const rehautMesh = new THREE.Mesh(rehautGeo, this.materials.obsidianRehaut);
     this.root.add(rehautMesh);
 
+    // 60 Instanced 3D Chamfered Gold Rehaut Baton Markers (12 bold hour + 48 fine minute)
+    const dr = rOut - rIn;
+    const dy = yOut - yIn;
+    const slopeLen = Math.hypot(dr, dy);
+    const rMid = (rIn + rOut) * 0.5;
+    const yMid = (yIn + yOut) * 0.5;
+
+    const hourBatonGeo = this.trackGeo(
+      createChamferedKnurlGeometry(0.032, 0.022, slopeLen * 0.68, 0.016)
+    );
+    const minuteBatonGeo = this.trackGeo(
+      createChamferedKnurlGeometry(0.014, 0.010, slopeLen * 0.44, 0.011)
+    );
+    const hourBatons = new THREE.InstancedMesh(hourBatonGeo, this.materials.polishedGold, 12);
+    const minuteBatons = new THREE.InstancedMesh(minuteBatonGeo, this.materials.champagneGold, 48);
+
+    const bTangent = new THREE.Vector3();
+    const bNormal = new THREE.Vector3();
+    const bSlope = new THREE.Vector3();
+    const bPos = new THREE.Vector3();
+    const bMat = new THREE.Matrix4();
+    let hourIdx = 0;
+    let minIdx = 0;
+
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2;
+      const sa = Math.sin(a);
+      const ca = Math.cos(a);
+      const isHour = i % 5 === 0;
+      const thicknessOffset = isHour ? 0.008 : 0.0055;
+
+      bSlope.set(sa * (dr / slopeLen), dy / slopeLen, -ca * (dr / slopeLen));
+      bNormal.set(-sa * (dy / slopeLen), dr / slopeLen, ca * (dy / slopeLen));
+      bTangent.crossVectors(bNormal, bSlope).normalize();
+
+      bPos.set(sa * rMid, yMid, -ca * rMid).addScaledVector(bNormal, thicknessOffset);
+      bMat.makeBasis(bTangent, bNormal, bSlope);
+      bMat.setPosition(bPos);
+
+      if (isHour) {
+        hourBatons.setMatrixAt(hourIdx++, bMat);
+      } else {
+        minuteBatons.setMatrixAt(minIdx++, bMat);
+      }
+    }
+    hourBatons.instanceMatrix.needsUpdate = true;
+    minuteBatons.instanceMatrix.needsUpdate = true;
+    this.root.add(hourBatons, minuteBatons);
+
     // Inner recessed pin-track collar ring in dark titanium (sits under escapement pins)
     const trackGeo = this.trackGeo(
       new THREE.RingGeometry(WHEEL_DIMENSIONS.sectorOuter + 0.005, WHEEL_DIMENSIONS.rehautInner + 0.02, 72)
@@ -790,6 +840,56 @@ export class HorologicalWheel {
 
     this.root.add(this.escapeWheelGroup);
 
+    // 2e. Rocking Swiss lever ruby pallet fork synced to 4 Hz balance wheel & escape wheel
+    this.palletForkGroup.position.set(-0.005, 0.058, -0.145);
+    const forkShape = new THREE.Shape();
+    // Anchor body spanning from balance impulse side (-0.075) to escape wheel horns (+0.075)
+    forkShape.moveTo(-0.088, -0.012);
+    forkShape.lineTo(-0.045, -0.016);
+    forkShape.lineTo(0.0, -0.022);
+    forkShape.lineTo(0.055, -0.062);
+    forkShape.lineTo(0.082, -0.058);
+    forkShape.lineTo(0.074, -0.042);
+    forkShape.lineTo(0.026, 0.0);
+    forkShape.lineTo(0.074, 0.042);
+    forkShape.lineTo(0.082, 0.058);
+    forkShape.lineTo(0.055, 0.062);
+    forkShape.lineTo(0.0, 0.022);
+    forkShape.lineTo(-0.045, 0.016);
+    forkShape.lineTo(-0.088, 0.012);
+    forkShape.closePath();
+
+    const forkGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(forkShape, {
+        depth: 0.014,
+        bevelEnabled: true,
+        bevelThickness: 0.002,
+        bevelSize: 0.002,
+        bevelSegments: 1,
+      })
+    );
+    forkGeo.rotateX(-Math.PI * 0.5);
+    forkGeo.computeVertexNormals();
+    const forkMesh = new THREE.Mesh(forkGeo, this.materials.brushedSteel);
+    this.palletForkGroup.add(forkMesh);
+
+    // Entry & exit synthetic ruby pallet stones seated at the anchor horns
+    const stoneGeo = this.trackGeo(new THREE.BoxGeometry(0.028, 0.018, 0.012));
+    const entryStone = new THREE.Mesh(stoneGeo, this.materials.rubyJewel);
+    entryStone.position.set(0.076, 0.008, -0.049);
+    entryStone.rotation.y = 0.58;
+    const exitStone = new THREE.Mesh(stoneGeo, this.materials.rubyJewel);
+    exitStone.position.set(0.076, 0.008, 0.049);
+    exitStone.rotation.y = -0.58;
+    this.palletForkGroup.add(entryStone, exitStone);
+
+    // Tiny gold pivot collar at pallet fork center
+    const forkPivotGeo = this.trackGeo(new THREE.CylinderGeometry(0.016, 0.018, 0.024, 14));
+    const forkPivot = new THREE.Mesh(forkPivotGeo, this.materials.polishedGold);
+    forkPivot.position.y = 0.008;
+    this.palletForkGroup.add(forkPivot);
+    this.root.add(this.palletForkGroup);
+
     // 3. Open-heart chamfered titanium + polished-gold viewing bezel & sculpted trident bridge
     //    Mount on crownGroup so tapping the center depresses the bezel ring & spins the wheel
     this.crownGroup.position.y = 0;
@@ -831,11 +931,10 @@ export class HorologicalWheel {
     this.crownGroup.add(crownKnurl);
 
     // Sculpted beveled Y/trident skeleton bridge with 3 open-sightline arms
-    // Align arms directly over the balance wheel (-0.17, -0.09), escape wheel (0.14, -0.17),
-    // and 6 o'clock anchor foot (0, +0.455) so sightlines into the gears stay wide open
+    // Finished in procedural Cotes de Geneve contrasting against sunken circular perlage
     const bridgeY = 0.148;
     const hubRingGeo = this.trackGeo(new THREE.TorusGeometry(0.072, 0.020, 12, 32));
-    const hubRing = new THREE.Mesh(hubRingGeo, this.materials.brushedTitanium);
+    const hubRing = new THREE.Mesh(hubRingGeo, this.materials.genevaBridge);
     hubRing.rotation.x = Math.PI * 0.5;
     hubRing.position.y = bridgeY + 0.01;
     this.crownGroup.add(hubRing);
@@ -849,7 +948,7 @@ export class HorologicalWheel {
     const armGeo = this.trackGeo(createTridentArmGeometry(0.455, 0.078, 0.064, 0.022));
     for (const target of bridgeTargets) {
       const armAngle = Math.atan2(target.x, -target.z);
-      const arm = new THREE.Mesh(armGeo, this.materials.brushedTitanium);
+      const arm = new THREE.Mesh(armGeo, this.materials.genevaBridge);
       arm.position.set(0, bridgeY, 0);
       arm.rotation.y = -armAngle;
       this.crownGroup.add(arm);
@@ -1263,6 +1362,9 @@ export class HorologicalWheel {
       this.hairspringMesh.scale.set(breathe, 1.0, breathe);
     }
 
+    // Rocking ruby pallet fork snaps between banking pins in sync with balance zero-crossings
+    this.palletForkGroup.rotation.y = Math.tanh(osc * 3.8) * 0.22;
+
     // 8 beats/sec synced to balance wheel zero-crossings
     const beatFloat = elapsedSec * 8.0;
     const beatIndex = Math.floor(beatFloat);
@@ -1311,14 +1413,14 @@ export class HorologicalWheel {
     let animating =
       Math.abs(this.crownPressOffset) > 0.0005 || Math.abs(this.crownPressVel) > 0.005;
 
-    // Winning sector subtle elevation (+0.025 Y) & 12% dimming on non-winners
+    // Winning sector subtle elevation (+0.025 Y), boost capped at 1.04, non-winners dimmed to 0.74
     const hasWinner = this.winnerIndex !== null;
     const kSpring = 1 - Math.exp(-8.0 * safeDt);
     for (let i = 0; i < this.sectorEntries.length; i++) {
       const entry = this.sectorEntries[i];
       const isWinner = hasWinner && i === this.winnerIndex;
       const targetLift = isWinner ? 0.025 : 0;
-      const targetDim = !hasWinner ? 1.0 : isWinner ? 1.14 : 0.88;
+      const targetDim = !hasWinner ? 1.0 : isWinner ? 1.04 : 0.74;
 
       const dLift = targetLift - entry.currentLift;
       const dDim = targetDim - entry.currentDim;
@@ -1332,9 +1434,9 @@ export class HorologicalWheel {
       entry.wedgeMat.color.copy(entry.baseColor).multiplyScalar(entry.currentDim);
 
       if (entry.labelMat) {
-        const textBrightness = !hasWinner ? 1.0 : isWinner ? 1.12 : 0.78;
+        const textBrightness = !hasWinner ? 1.0 : isWinner ? 1.04 : 0.74;
         entry.labelMat.color.setScalar(textBrightness);
-        entry.labelMat.emissiveIntensity = !hasWinner ? 0.16 : isWinner ? 0.28 : 0.08;
+        entry.labelMat.emissiveIntensity = !hasWinner ? 0.08 : isWinner ? 0.12 : 0.04;
       }
     }
 

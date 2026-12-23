@@ -101,7 +101,7 @@ function makeGuillocheMaps(): {
   roughnessMap: THREE.DataTexture;
   aoMap: THREE.DataTexture;
 } {
-  const size = 768;
+  const size = 1024;
   const heights = new Float32Array(size * size);
   const rough = new Uint8Array(size * size * 4);
   const ao = new Uint8Array(size * size * 4);
@@ -116,24 +116,30 @@ function makeGuillocheMaps(): {
       const r = Math.sqrt(dx * dx + dy * dy);
       const theta = Math.atan2(dy, dx);
 
-      // Sunburst flinque engine-turned guilloche pattern
-      const rays = Math.sin(theta * 48.0 + Math.sin(r * 18.0) * 0.32);
-      const waves = Math.sin(r * 115.0 + rays * 0.85);
-      const secondary = Math.sin(theta * 96.0 - r * 36.0) * 0.25;
-      const h = waves * 0.62 + rays * 0.28 + secondary;
-      heights[y * size + x] = h;
+      // Fine silk Swiss sunburst flinque (120 rays + crisp concentric engine-turned waves)
+      const rays = Math.sin(theta * 120.0 + Math.sin(r * 22.0) * 0.28);
+      const waves = Math.sin(r * 195.0 + rays * 0.72);
+      const secondary = Math.sin(theta * 144.0 - r * 52.0) * 0.16;
+      const patternH = waves * 0.58 + rays * 0.26 + secondary;
 
-      // Roughness modulated strictly between 0.24 and 0.48 per SPEC 2.2
-      const normH = THREE.MathUtils.clamp((h + 1.15) / 2.3, 0, 1);
-      const rv = THREE.MathUtils.lerp(0.24, 0.48, 1.0 - normH * 0.85);
+      // Subtle concave Grand Feu enamel meniscus dipping downward near inner/outer metal channels
+      const innerMeniscus = 1.0 - THREE.MathUtils.smoothstep(r, rInnerNorm, rInnerNorm + 0.11);
+      const outerMeniscus = THREE.MathUtils.smoothstep(r, 0.89, 1.0);
+      const meniscusDrop = -(innerMeniscus * innerMeniscus + outerMeniscus * outerMeniscus) * 2.4;
+
+      heights[y * size + x] = patternH + meniscusDrop;
+
+      // Roughness modulated strictly between 0.16 and 0.32 for deep kiln-fired sheen
+      const normH = THREE.MathUtils.clamp((patternH + 1.0) / 2.0, 0, 1);
+      const rv = THREE.MathUtils.lerp(0.16, 0.32, 1.0 - normH * 0.88);
       const rByte = Math.round(rv * 255);
 
-      // Crevice AO darkening near inner hub and outer bezel wall
-      const innerEdge = THREE.MathUtils.smoothstep(r, rInnerNorm, rInnerNorm + 0.14);
-      const outerEdge = 1.0 - THREE.MathUtils.smoothstep(r, 0.86, 1.0);
-      const edgeAo = 0.62 + 0.38 * Math.min(innerEdge, outerEdge);
-      const ridgeAo = 0.88 + 0.12 * normH;
-      const aoByte = Math.round(THREE.MathUtils.clamp(edgeAo * ridgeAo, 0.45, 1.0) * 255);
+      // Stronger crevice AO (0.38..1.0) darkening cleanly at channel walls & guilloche valleys
+      const innerEdge = THREE.MathUtils.smoothstep(r, rInnerNorm, rInnerNorm + 0.15);
+      const outerEdge = 1.0 - THREE.MathUtils.smoothstep(r, 0.85, 1.0);
+      const edgeAo = 0.46 + 0.54 * Math.min(innerEdge, outerEdge);
+      const ridgeAo = 0.82 + 0.18 * normH;
+      const aoByte = Math.round(THREE.MathUtils.clamp(edgeAo * ridgeAo, 0.38, 1.0) * 255);
 
       const p = (y * size + x) * 4;
       rough[p] = rByte;
@@ -148,7 +154,7 @@ function makeGuillocheMaps(): {
     }
   }
 
-  const normalMap = heightToNormalTexture(heights, size, 1.6);
+  const normalMap = heightToNormalTexture(heights, size, 1.45);
   normalMap.wrapS = THREE.ClampToEdgeWrapping;
   normalMap.wrapT = THREE.ClampToEdgeWrapping;
 
@@ -375,6 +381,50 @@ function makePerlageTexture(): {
   return { map, bumpMap };
 }
 
+function makeCotesDeGeneveMaps(): {
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+} {
+  const size = 512;
+  const heights = new Float32Array(size * size);
+  const rough = new Uint8Array(size * size * 4);
+  const stripeCount = 12;
+  const stripeW = size / stripeCount;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Vertical Geneva stripes with fine circular/diagonal satin brush inside each band
+      const localU = (x % stripeW) / stripeW; // 0..1 across one stripe
+      const bevel = Math.sin(localU * Math.PI);
+      const ridge = 1.0 - Math.pow(Math.abs(localU * 2 - 1), 1.6);
+      const brush = Math.sin(y * 0.65 + localU * 14.0) * 0.14 + Math.sin((y + x * 0.35) * 1.9) * 0.08;
+      const h = ridge * 0.72 + brush * 0.42;
+      heights[y * size + x] = h;
+
+      // Alternate crisp satin & polished bands for authentic Geneva stripe shimmer
+      const rv = THREE.MathUtils.clamp(0.14 + (1.0 - bevel) * 0.12 + brush * 0.03, 0.12, 0.30);
+      const rByte = Math.round(rv * 255);
+      const p = (y * size + x) * 4;
+      rough[p] = rByte;
+      rough[p + 1] = rByte;
+      rough[p + 2] = rByte;
+      rough[p + 3] = 255;
+    }
+  }
+
+  const normalMap = heightToNormalTexture(heights, size, 1.85);
+  normalMap.repeat.set(2.2, 2.2);
+
+  const roughnessMap = new THREE.DataTexture(rough, size, size, THREE.RGBAFormat);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2.2, 2.2);
+  roughnessMap.needsUpdate = true;
+
+  return { normalMap, roughnessMap };
+}
+
 function createSapphireFresnelMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
@@ -382,9 +432,10 @@ function createSapphireFresnelMaterial(): THREE.ShaderMaterial {
     side: THREE.FrontSide,
     blending: THREE.AdditiveBlending,
     uniforms: {
-      uRimColor: { value: new THREE.Color('#D9E7FF') },
-      uStreakColor: { value: new THREE.Color('#FFF5E6') },
-      uStrength: { value: 0.22 },
+      uRimColor: { value: new THREE.Color('#9AB2FF') },
+      uVioletTint: { value: new THREE.Color('#B2A0FF') },
+      uStreakColor: { value: new THREE.Color('#DDE8FF') },
+      uStrength: { value: 0.24 },
       uZoomFade: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -401,6 +452,7 @@ function createSapphireFresnelMaterial(): THREE.ShaderMaterial {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uRimColor;
+      uniform vec3 uVioletTint;
       uniform vec3 uStreakColor;
       uniform float uStrength;
       uniform float uZoomFade;
@@ -412,20 +464,22 @@ function createSapphireFresnelMaterial(): THREE.ShaderMaterial {
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
         float ndotv = max(dot(N, V), 0.0);
-        // Grazing-angle Fresnel rim highlight (zero transmission pass)
-        float fresnel = pow(1.0 - ndotv, 4.0) * uStrength;
 
-        // Faint diagonal studio reflection streak that fades cleanly out in macro zoom
-        // so the open-heart movement reads through crystal-clear AR sapphire
+        // Ultra-faint cool blue-violet AR tint strictly at grazing angles (N.V < 0.25)
+        float arMask = smoothstep(0.25, 0.0, ndotv);
+        float fresnel = pow(arMask, 2.1) * uStrength;
+        vec3 arColor = mix(uRimColor, uVioletTint, arMask * 0.45);
+
+        // Subtle curved crystal edge sheen; fades center streaks completely to 0 when zoomed in
         float diag = (vUv.x - 0.5) * 0.78 + (vUv.y - 0.5) * 0.62;
-        float streak = exp(-pow((diag + 0.14) / 0.085, 2.0)) * 0.055;
-        float edgeMask = smoothstep(0.55, 0.98, length(vUv - 0.5) * 2.0);
+        float streak = exp(-pow((diag + 0.14) / 0.075, 2.0)) * 0.036;
+        float edgeMask = smoothstep(0.68, 0.99, length(vUv - 0.5) * 2.0);
         float fade = clamp(uZoomFade, 0.0, 1.0);
-        float centerClear = mix(0.35 + 0.65 * edgeMask, edgeMask * 0.45, fade);
-        streak *= centerClear;
+        float streakVisibility = (1.0 - fade) * (0.28 + 0.72 * edgeMask);
+        streak *= streakVisibility;
 
-        vec3 col = uRimColor * fresnel + uStreakColor * streak;
-        float alpha = clamp(fresnel + streak, 0.0, 0.32);
+        vec3 col = arColor * fresnel + uStreakColor * streak;
+        float alpha = clamp(fresnel + streak, 0.0, 0.28);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -444,6 +498,7 @@ export interface HorologicalMaterials {
   rubyJewel: THREE.MeshPhysicalMaterial;
   bluedSteel: THREE.MeshPhysicalMaterial;
   brushedSteel: THREE.MeshPhysicalMaterial;
+  genevaBridge: THREE.MeshPhysicalMaterial;
   hairspringSteel: THREE.MeshPhysicalMaterial;
   perlageWell: THREE.MeshStandardMaterial;
   sapphireSheen: THREE.ShaderMaterial;
@@ -456,6 +511,7 @@ export interface HorologicalMaterials {
 
 export function createHorologicalMaterials(): HorologicalMaterials {
   const titaniumMaps = makeBrushedTitaniumMaps();
+  const genevaMaps = makeCotesDeGeneveMaps();
   const guilloche = makeGuillocheMaps();
   const rehautMaps = makeRehautMaps();
   const plinthBump = makeSlatePlinthBump();
@@ -465,7 +521,7 @@ export function createHorologicalMaterials(): HorologicalMaterials {
 
   const plinth = new THREE.MeshStandardMaterial({
     color: new THREE.Color(PALETTE.slatePlinth),
-    roughness: 0.86,
+    roughness: 0.88,
     metalness: 0.08,
     bumpMap: plinthBump,
     bumpScale: 0.015,
@@ -478,14 +534,15 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     map: contactShadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.9,
+    opacity: 0.92,
   });
 
   const brushedTitanium = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(PALETTE.brushedTitanium),
-    roughness: 0.28,
-    metalness: 0.94,
-    anisotropy: 0.75,
+    color: new THREE.Color('#272C36'),
+    roughness: 0.24,
+    metalness: 0.98,
+    anisotropy: 0.78,
+    envMapIntensity: 1.45,
     normalMap: titaniumMaps.normalMap,
     normalScale: new THREE.Vector2(0.32, 0.32),
     roughnessMap: titaniumMaps.roughnessMap,
@@ -493,9 +550,10 @@ export function createHorologicalMaterials(): HorologicalMaterials {
 
   const darkTitanium = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#181B22'),
-    roughness: 0.34,
-    metalness: 0.92,
+    roughness: 0.32,
+    metalness: 0.96,
     anisotropy: 0.6,
+    envMapIntensity: 1.25,
     normalMap: titaniumMaps.normalMap,
     normalScale: new THREE.Vector2(0.22, 0.22),
   });
@@ -505,65 +563,84 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     map: rehautMaps.map,
     bumpMap: rehautMaps.bumpMap,
     bumpScale: 0.012,
-    roughness: 0.38,
-    metalness: 0.78,
+    roughness: 0.36,
+    metalness: 0.82,
+    envMapIntensity: 1.1,
   });
 
   const champagneGold = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(PALETTE.champagneGold),
-    roughness: 0.22,
-    metalness: 0.98,
-    anisotropy: 0.55,
+    color: new THREE.Color('#C09850'),
+    roughness: 0.16,
+    metalness: 1.0,
+    anisotropy: 0.52,
+    envMapIntensity: 1.50,
   });
 
   const polishedGold = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(PALETTE.chamferGold),
-    roughness: 0.12,
+    color: new THREE.Color('#D9B468'),
+    roughness: 0.07,
     metalness: 1.0,
+    envMapIntensity: 1.75,
   });
 
   const smokedGold = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#9E8354'),
-    roughness: 0.26,
-    metalness: 0.95,
+    roughness: 0.24,
+    metalness: 0.98,
+    envMapIntensity: 1.35,
   });
 
   const rubyJewel = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(PALETTE.rubyJewel),
-    roughness: 0.08,
-    metalness: 0.1,
+    roughness: 0.06,
+    metalness: 0.12,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.03,
     emissive: new THREE.Color(PALETTE.rubyEmissive),
-    emissiveIntensity: 0.9,
+    emissiveIntensity: 0.95,
   });
 
   const bluedSteel = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(PALETTE.bluedSteel),
-    roughness: 0.18,
-    metalness: 0.95,
+    color: new THREE.Color('#1F52A8'),
+    roughness: 0.16,
+    metalness: 0.96,
+    envMapIntensity: 1.55,
   });
 
+  // Liquid rhodium / brushed steel calibrated for razor-sharp dark-to-bright contrast
   const brushedSteel = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#C4CCD6'),
-    roughness: 0.24,
-    metalness: 0.96,
-    anisotropy: 0.55,
+    color: new THREE.Color('#9AA4B2'),
+    roughness: 0.12,
+    metalness: 1.0,
+    anisotropy: 0.45,
+    envMapIntensity: 1.65,
+  });
+
+  // Open-heart trident bridge featuring procedural Cotes de Geneve vertical stripes
+  const genevaBridge = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#9AA4B2'),
+    metalness: 1.0,
+    roughness: 1.0,
+    roughnessMap: genevaMaps.roughnessMap,
+    normalMap: genevaMaps.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    envMapIntensity: 1.55,
   });
 
   const hairspringSteel = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#2E64B8'),
-    roughness: 0.20,
-    metalness: 0.92,
+    roughness: 0.18,
+    metalness: 0.94,
+    envMapIntensity: 1.5,
   });
 
   const perlageWell = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#FFFFFF'),
     map: perlage.map,
     bumpMap: perlage.bumpMap,
-    bumpScale: 0.01,
+    bumpScale: 0.012,
     roughness: 0.42,
-    metalness: 0.82,
+    metalness: 0.84,
   });
 
   const sapphireSheen = createSapphireFresnelMaterial();
@@ -571,6 +648,8 @@ export function createHorologicalMaterials(): HorologicalMaterials {
   const textures: THREE.Texture[] = [
     titaniumMaps.normalMap,
     titaniumMaps.roughnessMap,
+    genevaMaps.normalMap,
+    genevaMaps.roughnessMap,
     guilloche.normalMap,
     guilloche.roughnessMap,
     guilloche.aoMap,
@@ -595,6 +674,7 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     rubyJewel,
     bluedSteel,
     brushedSteel,
+    genevaBridge,
     hairspringSteel,
     perlageWell,
     sapphireSheen,
@@ -612,6 +692,7 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     rubyJewel,
     bluedSteel,
     brushedSteel,
+    genevaBridge,
     hairspringSteel,
     perlageWell,
     sapphireSheen,
@@ -621,15 +702,16 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     createEnamelMaterial(hex: string): THREE.MeshPhysicalMaterial {
       return new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(hex),
-        metalness: 0.12,
-        roughness: 1.0, // roughnessMap encodes exact 0.24..0.48 range
+        metalness: 0.22,
+        roughness: 1.0, // roughnessMap encodes exact 0.16..0.32 range
         roughnessMap: guilloche.roughnessMap,
         normalMap: guilloche.normalMap,
-        normalScale: new THREE.Vector2(0.34, 0.34),
+        normalScale: new THREE.Vector2(0.20, 0.20),
         aoMap: guilloche.aoMap,
-        aoMapIntensity: 0.85,
-        clearcoat: 0.65,
-        clearcoatRoughness: 0.16,
+        aoMapIntensity: 1.15,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.035,
+        envMapIntensity: 0.72,
       });
     },
     dispose(): void {

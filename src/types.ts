@@ -60,14 +60,14 @@ export const PALETTE = {
 } as const;
 
 export const ENAMEL_PALETTE: readonly string[] = [
-  '#6E1D24', // Oxblood Enamel
-  '#163252', // Midnight Prussian
-  '#154534', // British Racing Emerald
-  '#3E2045', // Smoked Aubergine
-  '#4C321E', // Deep Espresso Bronze
-  '#1B434B', // Slate Petrol
-  '#591B33', // Burgundy Plum
-  '#262A33', // Charcoal Anthracite
+  '#560711', // Deep Oxblood Enamel
+  '#071D42', // Royal Midnight Prussian
+  '#063321', // Deep British Racing Emerald
+  '#2E0B38', // Imperial Aubergine
+  '#3B1D0A', // Roasted Espresso Bronze
+  '#082E38', // Abyssal Petrol
+  '#4A0922', // Grand Feu Burgundy
+  '#171B24', // Obsidian Anthracite
 ] as const;
 
 export const WHEEL_DIMENSIONS = {

@@ -236,9 +236,9 @@ function bootstrap(): void {
     const zoomFactor = cameraRig.getZoomFactor();
     hud.setMacroState(zoomFactor, cameraRig.getActiveMacroPreset(), cameraRig.getOrbitYaw());
 
-    // Keep 4 Hz movement alive in macro zoom, while spinning, or within 8s of last interaction
+    // Keep 4 Hz movement alive during zoom/orbit inspection, while spinning, or within 8s of last interaction
     const movementAlive =
-      cameraRig.isMacroActive() || physics.spinning || now - lastInteractionMs < 8000;
+      cameraRig.isInspectionActive() || physics.spinning || now - lastInteractionMs < 8000;
     if (movementAlive) {
       elapsedMovementSec += dt;
     }
