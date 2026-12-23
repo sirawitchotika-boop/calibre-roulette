@@ -16,3 +16,6 @@ You are building **CALIBRE III**, a production-grade 3D Swiss Haute Horlogerie R
 - **NEVER** leave text upside-down, clipped, or wildly mismatched in size across sectors.
 - **NEVER** crop the outer bezel on narrow portrait mobile screens (e.g. 360x800, 390x844, 412x915).
 - **ALWAYS** cap `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))` and implement the auto-FPS scaler defined in `SPEC.md`.
+
+## Completion & Testing Handoff
+- **NEVER** finish a push to `main` without checking the `Deploy CALIBRE III to GitHub Pages` workflow (`gh run list -L 3`) and returning the live test URL (`https://sirawitchotika-boop.github.io/calibre-roulette/`) plus a short, grouped Android phone test checklist (what to tap/gesture, expected result, and stop condition).
