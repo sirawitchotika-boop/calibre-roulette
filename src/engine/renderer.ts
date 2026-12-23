@@ -90,7 +90,6 @@ export function createRenderPipeline(
     Math.max(1, Math.floor(currentHeight * currentDpr)),
     {
       type: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
-      samples: supportsHalfFloat ? 2 : 0,
     }
   );
 

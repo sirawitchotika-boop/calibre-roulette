@@ -276,10 +276,11 @@ export class HorologicalWheel {
   }
 
   private buildLayer0Plinth(): void {
-    const plinthGeo = this.trackGeo(new THREE.PlaneGeometry(24, 24));
+    const plinthGeo = this.trackGeo(new THREE.PlaneGeometry(18, 18));
     const plinth = new THREE.Mesh(plinthGeo, this.materials.plinth);
     plinth.rotation.x = -Math.PI * 0.5;
     plinth.position.y = WHEEL_DIMENSIONS.plinthY;
+    plinth.renderOrder = -2;
     this.root.add(plinth);
 
     // Baked radial contact shadow directly beneath the machined titanium case
@@ -287,6 +288,7 @@ export class HorologicalWheel {
     const shadow = new THREE.Mesh(shadowGeo, this.materials.contactShadow);
     shadow.rotation.x = -Math.PI * 0.5;
     shadow.position.y = WHEEL_DIMENSIONS.plinthY + 0.004;
+    shadow.renderOrder = -1;
     this.root.add(shadow);
   }
 

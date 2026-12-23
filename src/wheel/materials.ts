@@ -271,6 +271,28 @@ function makeSlatePlinthBump(): THREE.DataTexture {
   return tex;
 }
 
+function makePlinthAlphaTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    const grad = ctx.createRadialGradient(cx, cy, size * 0.14, cx, cy, size * 0.49);
+    grad.addColorStop(0.0, '#FFFFFF');
+    grad.addColorStop(0.45, '#B0B0B0');
+    grad.addColorStop(0.75, '#303030');
+    grad.addColorStop(1.0, '#000000');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+
 function makeContactShadowTexture(): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -430,6 +452,7 @@ export function createHorologicalMaterials(): HorologicalMaterials {
   const guilloche = makeGuillocheMaps();
   const rehautMaps = makeRehautMaps();
   const plinthBump = makeSlatePlinthBump();
+  const plinthAlphaTex = makePlinthAlphaTexture();
   const contactShadowTex = makeContactShadowTexture();
   const perlage = makePerlageTexture();
 
@@ -439,6 +462,9 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     metalness: 0.08,
     bumpMap: plinthBump,
     bumpScale: 0.015,
+    alphaMap: plinthAlphaTex,
+    transparent: true,
+    depthWrite: false,
   });
 
   const contactShadow = new THREE.MeshBasicMaterial({
@@ -531,6 +557,7 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     rehautMaps.map,
     rehautMaps.bumpMap,
     plinthBump,
+    plinthAlphaTex,
     contactShadowTex,
     perlage.map,
     perlage.bumpMap,
@@ -574,7 +601,7 @@ export function createHorologicalMaterials(): HorologicalMaterials {
         roughness: 1.0, // roughnessMap encodes exact 0.24..0.48 range
         roughnessMap: guilloche.roughnessMap,
         normalMap: guilloche.normalMap,
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        normalScale: new THREE.Vector2(0.34, 0.34),
         aoMap: guilloche.aoMap,
         aoMapIntensity: 0.85,
         clearcoat: 0.65,

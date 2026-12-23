@@ -87,15 +87,15 @@ export function createStudioLighting(
   envScene.add(warmRim);
 
   // Secondary subtle low bounce card so vertical knurling teeth read crisply
-  const bounceGeo = track(new THREE.PlaneGeometry(10, 1.0));
+  const bounceGeo = track(new THREE.PlaneGeometry(14, 1.8));
   const bounceMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: makeEmissiveColor('#D8E2F2', 0.55),
+      color: makeEmissiveColor('#E6ECFA', 1.35),
       side: THREE.DoubleSide,
     })
   );
   const bounce = new THREE.Mesh(bounceGeo, bounceMat);
-  bounce.position.set(0, 1.2, 9.5);
+  bounce.position.set(0, 1.4, 8.5);
   bounce.lookAt(0, 0, 0);
   envScene.add(bounce);
 

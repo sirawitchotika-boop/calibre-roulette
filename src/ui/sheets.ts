@@ -149,7 +149,7 @@ export class CalibreSheets {
     const saveChip = document.createElement('button');
     saveChip.type = 'button';
     saveChip.className = 'preset-chip is-save';
-    saveChip.textContent = '+ Save Current';
+    saveChip.textContent = '+ Save';
     saveChip.addEventListener('click', () => {
       this.showingSaveInput = !this.showingSaveInput;
       this.render();

@@ -1,6 +1,7 @@
 import './styles/main.css';
 import * as THREE from 'three';
 import { AppStore } from './state/store.ts';
+import { PALETTE } from './types.ts';
 import { createRenderPipeline } from './engine/renderer.ts';
 import { createStudioLighting } from './engine/lighting.ts';
 import { HorologicalCamera } from './engine/camera.ts';
@@ -25,6 +26,7 @@ function bootstrap(): void {
 
   // ── 3D Engine & Studio PMREM Lighting ──
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color(PALETTE.voidBackdrop);
   const cameraRig = new HorologicalCamera(initialState.cameraMode);
   const pipeline = createRenderPipeline(canvas, scene, cameraRig.camera);
   const lighting = createStudioLighting(scene, pipeline.renderer);
@@ -183,34 +185,6 @@ function bootstrap(): void {
   }
 
   // ── Resize & Idle Power Throttling ──
-  const onResize = (): void => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    cameraRig.resize(w, h);
-    pipeline.resize(w, h);
-    wake(6);
-  };
-  window.addEventListener('resize', onResize);
-  onResize();
-
-  const onVisibilityChange = (): void => {
-    if (document.hidden) {
-      foley.updateBearingWhir(0, false);
-      if (isLoopRunning) {
-        cancelAnimationFrame(rafId);
-        isLoopRunning = false;
-      }
-    } else {
-      wake(6);
-    }
-  };
-  document.addEventListener('visibilitychange', onVisibilityChange);
-
-  const onOrientationWake = (): void => {
-    wake(4);
-  };
-  window.addEventListener('deviceorientation', onOrientationWake, { passive: true });
-
   const tick = (now: number): void => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTimestamp) / 1000));
     lastTimestamp = now;
@@ -239,6 +213,34 @@ function bootstrap(): void {
       isLoopRunning = false;
     }
   };
+
+  const onResize = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    cameraRig.resize(w, h);
+    pipeline.resize(w, h);
+    wake(6);
+  };
+  window.addEventListener('resize', onResize);
+  onResize();
+
+  const onVisibilityChange = (): void => {
+    if (document.hidden) {
+      foley.updateBearingWhir(0, false);
+      if (isLoopRunning) {
+        cancelAnimationFrame(rafId);
+        isLoopRunning = false;
+      }
+    } else {
+      wake(6);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const onOrientationWake = (): void => {
+    wake(4);
+  };
+  window.addEventListener('deviceorientation', onOrientationWake, { passive: true });
 
   wake(12);
 

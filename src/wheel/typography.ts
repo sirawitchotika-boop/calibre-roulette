@@ -101,7 +101,7 @@ function renderArcLabelTexture(
       : '"Inter", system-ui, -apple-system, sans-serif';
     const weight = '600';
 
-    const maxPx = isShort ? 132 : 92;
+    const maxPx = isShort ? 156 : 96;
     const minPx = 30;
     let fontSize = maxPx;
 
