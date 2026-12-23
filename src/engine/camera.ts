@@ -14,6 +14,7 @@ const MAX_PARALLAX_UNITS = 0.28;
 const MIN_ZOOM = 1.0;
 const MAX_ZOOM = 3.6;
 const MACRO_ACTIVE_THRESHOLD = 1.15;
+const YAW_ACTIVE_THRESHOLD = 0.12;
 const MIN_CAMERA_DISTANCE = 3.1;
 const PAN_MAX_RADIUS = 2.45;
 
@@ -42,6 +43,8 @@ export class HorologicalCamera {
   private currentPanZ = 0;
   private targetPanX = 0;
   private targetPanZ = 0;
+  private currentOrbitYaw = 0;
+  private targetOrbitYaw = 0;
   private activeMacroPreset: Exclude<MacroTarget, 'reset'> | null = null;
 
   private parallaxTargetX = 0;
@@ -94,12 +97,20 @@ export class HorologicalCamera {
     return this.targetZoom;
   }
 
+  public getOrbitYaw(): number {
+    return this.currentOrbitYaw;
+  }
+
   public getActiveMacroPreset(): Exclude<MacroTarget, 'reset'> | null {
     return this.activeMacroPreset;
   }
 
   public isMacroActive(): boolean {
     return this.currentZoom > MACRO_ACTIVE_THRESHOLD || this.targetZoom > MACRO_ACTIVE_THRESHOLD;
+  }
+
+  public isInspectionActive(): boolean {
+    return this.currentZoom > MACRO_ACTIVE_THRESHOLD || Math.abs(this.currentOrbitYaw) > YAW_ACTIVE_THRESHOLD;
   }
 
   public getTargetWorldPosition(out = new THREE.Vector3()): THREE.Vector3 {
@@ -128,14 +139,28 @@ export class HorologicalCamera {
     this.setZoom(this.targetZoom * scaleFactor);
   }
 
+  public nudgeOrbitYaw(deltaRad: number): void {
+    if (!Number.isFinite(deltaRad) || deltaRad === 0) return;
+    this.targetOrbitYaw += deltaRad;
+    if (Math.abs(this.targetOrbitYaw) > 0.08 && this.activeMacroPreset === 'pawl') {
+      this.activeMacroPreset = null;
+    }
+  }
+
   public panByScreenDelta(dx: number, dy: number): void {
     if (this.targetZoom <= 1.04) return;
     const vFov = THREE.MathUtils.degToRad(FOV_DEG);
     const worldPerPx = (2 * this.currentDistance * Math.tan(vFov * 0.5)) / this.viewportH;
     const elevScale = Math.max(Math.sin(this.currentElevation), 0.36);
 
-    let nextX = this.targetPanX - dx * worldPerPx;
-    let nextZ = this.targetPanZ - (dy * worldPerPx) / elevScale;
+    const worldDx = dx * worldPerPx;
+    const worldDy = (dy * worldPerPx) / elevScale;
+    const cosY = Math.cos(this.currentOrbitYaw);
+    const sinY = Math.sin(this.currentOrbitYaw);
+
+    // Rotate screen pan vectors into world XZ matching the current orbit yaw
+    let nextX = this.targetPanX - worldDx * cosY - worldDy * sinY;
+    let nextZ = this.targetPanZ + worldDx * sinY - worldDy * cosY;
 
     const r = Math.hypot(nextX, nextZ);
     if (r > PAN_MAX_RADIUS) {
@@ -154,6 +179,7 @@ export class HorologicalCamera {
       this.targetZoom = 1.0;
       this.targetPanX = 0;
       this.targetPanZ = 0;
+      this.targetOrbitYaw = 0;
       this.activeMacroPreset = null;
     } else if (target === 'core') {
       this.targetZoom = 2.9;
@@ -161,10 +187,11 @@ export class HorologicalCamera {
       this.targetPanZ = 0;
       this.activeMacroPreset = 'core';
     } else {
-      // Frame the sculpted 12 o'clock ruby-pallet escapement & rim pins cleanly
-      this.targetZoom = 2.75;
+      // Frame the sculpted 12 o'clock ruby-pallet escapement head-on
+      this.targetZoom = 2.95;
       this.targetPanX = 0;
-      this.targetPanZ = -2.2;
+      this.targetPanZ = -2.05;
+      this.targetOrbitYaw = 0;
       this.activeMacroPreset = 'pawl';
     }
     this.applyZoomDerivedTargets(instant);
@@ -257,6 +284,7 @@ export class HorologicalCamera {
       this.currentZoom = this.targetZoom;
       this.currentPanX = this.targetPanX;
       this.currentPanZ = this.targetPanZ;
+      this.currentOrbitYaw = this.targetOrbitYaw;
       this.currentElevation = this.targetElevation;
       this.currentDistance = this.targetDistance;
       this.currentTargetY = this.targetTargetY;
@@ -266,7 +294,7 @@ export class HorologicalCamera {
   }
 
   /**
-   * Returns true while camera, zoom, pan, or parallax is still visibly moving.
+   * Returns true while camera, zoom, pan, orbit yaw, or parallax is still visibly moving.
    */
   public update(dt: number): boolean {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
@@ -274,11 +302,13 @@ export class HorologicalCamera {
     const kCam = 1 - Math.exp(-7.2 * safeDt);
     const kZoom = 1 - Math.exp(-10.5 * safeDt);
     const kPan = 1 - Math.exp(-11.5 * safeDt);
+    const kYaw = 1 - Math.exp(-11.0 * safeDt);
     const kParallax = 1 - Math.exp(-5.0 * safeDt);
 
     const dZoom = this.targetZoom - this.currentZoom;
     const dPanX = this.targetPanX - this.currentPanX;
     const dPanZ = this.targetPanZ - this.currentPanZ;
+    const dYaw = this.targetOrbitYaw - this.currentOrbitYaw;
     const dElev = this.targetElevation - this.currentElevation;
     const dDist = this.targetDistance - this.currentDistance;
     const dTy = this.targetTargetY - this.currentTargetY;
@@ -289,6 +319,7 @@ export class HorologicalCamera {
     this.currentZoom += dZoom * kZoom;
     this.currentPanX += dPanX * kPan;
     this.currentPanZ += dPanZ * kPan;
+    this.currentOrbitYaw += dYaw * kYaw;
     this.currentElevation += dElev * kCam;
     this.currentDistance += dDist * kCam;
     this.currentTargetY += dTy * kCam;
@@ -302,6 +333,7 @@ export class HorologicalCamera {
       Math.abs(dZoom) > 0.001 ||
       Math.abs(dPanX) > 0.001 ||
       Math.abs(dPanZ) > 0.001 ||
+      Math.abs(dYaw) > 0.0008 ||
       Math.abs(dElev) > 0.0004 ||
       Math.abs(dDist) > 0.003 ||
       Math.abs(dTy) > 0.001 ||
@@ -314,6 +346,9 @@ export class HorologicalCamera {
   private applyTransform(): void {
     const cosE = Math.cos(this.currentElevation);
     const sinE = Math.sin(this.currentElevation);
+    const cosY = Math.cos(this.currentOrbitYaw);
+    const sinY = Math.sin(this.currentOrbitYaw);
+    const horiz = this.currentDistance * cosE;
 
     // Proportionally damp gyro parallax as zoom increases so macro framing stays rock-steady
     const parallaxScale = 1 / (this.currentZoom * this.currentZoom);
@@ -324,9 +359,10 @@ export class HorologicalCamera {
     const targetY = this.currentTargetY;
     const targetZ = this.currentTargetZ + this.currentPanZ;
 
-    const camX = targetX + px;
+    // Cylindrical/spherical coordinates rotated by continuous orbitYaw around world Y
+    const camX = targetX + horiz * sinY + px * cosY - py * sinE * sinY;
     const camY = targetY + this.currentDistance * sinE + py * cosE;
-    const camZ = targetZ + this.currentDistance * cosE - py * sinE;
+    const camZ = targetZ + horiz * cosY - px * sinY - py * sinE * cosY;
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(targetX, targetY, targetZ);

@@ -147,7 +147,11 @@ function bootstrap(): void {
       cameraRig.enableGyroParallax();
       noteInteraction();
       cameraRig.focusMacro(target);
-      hud.setMacroState(cameraRig.getZoomFactor(), cameraRig.getActiveMacroPreset());
+      hud.setMacroState(
+        cameraRig.getZoomFactor(),
+        cameraRig.getActiveMacroPreset(),
+        cameraRig.getOrbitYaw()
+      );
       wake(36);
     },
   });
@@ -224,7 +228,7 @@ function bootstrap(): void {
     foley.updateBearingWhir(Math.abs(physics.omega), physics.spinning);
     const camActive = cameraRig.update(dt);
     const zoomFactor = cameraRig.getZoomFactor();
-    hud.setMacroState(zoomFactor, cameraRig.getActiveMacroPreset());
+    hud.setMacroState(zoomFactor, cameraRig.getActiveMacroPreset(), cameraRig.getOrbitYaw());
 
     // Keep 4 Hz movement alive in macro zoom, while spinning, or within 8s of last interaction
     const movementAlive =

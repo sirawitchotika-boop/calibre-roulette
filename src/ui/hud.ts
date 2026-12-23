@@ -81,7 +81,7 @@ export class CalibreHud {
     actions.append(historyBtn, editBtn, this.camBtn, this.audioBtn);
     top.append(brand, actions);
 
-    // ── Macro Quick-Focus Pill Bar (hidden at 1.0x, appears when zoom > 1.2) ──
+    // ── Macro Quick-Focus Pill Bar (hidden at 1.0x / yaw 0, appears during inspection) ──
     this.macroBar = document.createElement('div');
     this.macroBar.className = 'macro-bar';
     this.macroBar.setAttribute('role', 'toolbar');
@@ -166,9 +166,10 @@ export class CalibreHud {
 
   public setMacroState(
     zoomFactor: number,
-    activePreset: Exclude<MacroTarget, 'reset'> | null
+    activePreset: Exclude<MacroTarget, 'reset'> | null,
+    orbitYaw = 0
   ): void {
-    const visible = zoomFactor > 1.2;
+    const visible = zoomFactor > 1.2 || Math.abs(orbitYaw) > 0.15;
     if (visible !== this.lastMacroVisible) {
       this.lastMacroVisible = visible;
       this.macroBar.classList.toggle('is-visible', visible);

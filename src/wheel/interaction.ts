@@ -3,7 +3,8 @@ import { type HorologicalCamera } from '../engine/camera.ts';
 import { WHEEL_DIMENSIONS } from '../types.ts';
 
 interface PointerSample {
-  angle: number;
+  x: number;
+  y: number;
   time: number;
 }
 
@@ -22,6 +23,13 @@ export interface InteractionHandlers {
   isSpinning: () => boolean;
 }
 
+function unwrapAngleDelta(nextAngle: number, prevAngle: number): number {
+  let d = nextAngle - prevAngle;
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
 export class WheelInteraction {
   private readonly canvas: HTMLCanvasElement;
   private readonly cameraRig: HorologicalCamera;
@@ -33,6 +41,7 @@ export class WheelInteraction {
 
   private readonly activePointers = new Map<number, PointerPoint>();
   private primaryPointerId: number | null = null;
+  private pinchPointerIds: [number, number] | null = null;
   private pointerDownPos: PointerPoint = { x: 0, y: 0 };
   private lastPointerPos: PointerPoint = { x: 0, y: 0 };
   private pointerDownTime = 0;
@@ -40,30 +49,46 @@ export class WheelInteraction {
   private samples: PointerSample[] = [];
   private isCrownDown = false;
   private hasMovedSignificantly = false;
-  private gestureMode: 'idle' | 'scrub' | 'pan' | 'pinch' = 'idle';
+  private gestureMode: 'idle' | 'scrub' | 'pan' | 'pinch' | 'orbit' = 'idle';
 
   private lastPinchDist: number | null = null;
   private lastPinchMid: PointerPoint | null = null;
+  private lastPinchAngle: number | null = null;
 
   private lastTapTime = 0;
   private lastTapPos: PointerPoint = { x: 0, y: 0 };
 
+  private readonly onContextMenu = (ev: MouseEvent): void => {
+    ev.preventDefault();
+  };
+
   private readonly onPointerDown = (ev: PointerEvent): void => {
     this.handlers.onUserGesture();
-    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0 && ev.button !== 2) return;
 
     this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     this.canvas.setPointerCapture(ev.pointerId);
 
     if (this.activePointers.size === 1) {
       this.primaryPointerId = ev.pointerId;
+      this.pinchPointerIds = null;
       this.pointerDownPos = { x: ev.clientX, y: ev.clientY };
       this.lastPointerPos = { x: ev.clientX, y: ev.clientY };
       this.pointerDownTime = performance.now();
       this.hasMovedSignificantly = false;
       this.samples = [];
+      this.lastPinchDist = null;
+      this.lastPinchMid = null;
+      this.lastPinchAngle = null;
 
-      // Check raycast hit against center crown (works at both 1x and macro zoom)
+      // Desktop Shift+drag or right-drag orbits camera yaw smoothly
+      if (ev.pointerType === 'mouse' && (ev.shiftKey || ev.button === 2)) {
+        this.gestureMode = 'orbit';
+        this.isCrownDown = false;
+        return;
+      }
+
+      // Check raycast hit against center crown (works at both 1x and macro zoom/yaw)
       this.isCrownDown = this.hitTestCrown(ev.clientX, ev.clientY);
 
       if (this.cameraRig.isMacroActive()) {
@@ -72,19 +97,21 @@ export class WheelInteraction {
         this.gestureMode = 'scrub';
         const a = this.getPointerAngleAroundHub(ev.clientX, ev.clientY);
         this.lastAngle = a;
-        this.samples.push({ angle: a, time: this.pointerDownTime });
+        this.samples.push({ x: ev.clientX, y: ev.clientY, time: this.pointerDownTime });
       }
-      this.lastPinchDist = null;
-      this.lastPinchMid = null;
     } else if (this.activePointers.size === 2) {
-      // Transition cleanly to 2-finger pinch + midpoint pan
+      // Transition cleanly to simultaneous 2-finger pinch + twist + midpoint pan
       this.gestureMode = 'pinch';
       this.isCrownDown = false;
       this.hasMovedSignificantly = true;
       this.samples = [];
-      const [p1, p2] = Array.from(this.activePointers.values());
+      const entries = Array.from(this.activePointers.entries());
+      this.pinchPointerIds = [entries[0][0], entries[1][0]];
+      const p1 = entries[0][1];
+      const p2 = entries[1][1];
       this.lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
       this.lastPinchMid = { x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5 };
+      this.lastPinchAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
     }
   };
 
@@ -94,20 +121,29 @@ export class WheelInteraction {
     existing.x = ev.clientX;
     existing.y = ev.clientY;
 
-    if (this.activePointers.size >= 2) {
-      const [p1, p2] = Array.from(this.activePointers.values());
+    if (this.activePointers.size >= 2 && this.pinchPointerIds) {
+      const p1 = this.activePointers.get(this.pinchPointerIds[0]);
+      const p2 = this.activePointers.get(this.pinchPointerIds[1]);
+      if (!p1 || !p2) return;
+
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
       const mid = { x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5 };
+      const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
 
       if (this.lastPinchDist !== null && this.lastPinchDist > 4) {
         this.cameraRig.nudgeZoom(dist / this.lastPinchDist);
       }
-      if (this.lastPinchMid !== null && this.cameraRig.getTargetZoomFactor() > 1.04) {
+      if (this.lastPinchAngle !== null && dist > 18) {
+        const deltaAngle = unwrapAngleDelta(angle, this.lastPinchAngle);
+        this.cameraRig.nudgeOrbitYaw(deltaAngle);
+      }
+      if (this.lastPinchMid !== null && this.cameraRig.getTargetZoomFactor() > 1.05) {
         this.cameraRig.panByScreenDelta(mid.x - this.lastPinchMid.x, mid.y - this.lastPinchMid.y);
       }
 
       this.lastPinchDist = dist;
       this.lastPinchMid = mid;
+      this.lastPinchAngle = angle;
       this.handlers.onUserGesture();
       this.handlers.onZoomChange?.();
       return;
@@ -125,6 +161,13 @@ export class WheelInteraction {
       this.hasMovedSignificantly = true;
     }
 
+    if (this.gestureMode === 'orbit') {
+      this.cameraRig.nudgeOrbitYaw(stepDx * 0.0068);
+      this.handlers.onUserGesture();
+      this.handlers.onZoomChange?.();
+      return;
+    }
+
     // In macro zoom (> 1.15x), 1-finger drag pans smoothly instead of scrubbing the wheel
     if (this.gestureMode === 'pan' || this.cameraRig.isMacroActive()) {
       this.gestureMode = 'pan';
@@ -137,11 +180,7 @@ export class WheelInteraction {
 
     const now = performance.now();
     const angle = this.getPointerAngleAroundHub(ev.clientX, ev.clientY);
-
-    // Unwrap shortest angular difference
-    let delta = angle - this.lastAngle;
-    if (delta > Math.PI) delta -= Math.PI * 2;
-    if (delta < -Math.PI) delta += Math.PI * 2;
+    const delta = unwrapAngleDelta(angle, this.lastAngle);
     this.lastAngle = angle;
 
     // Screen-space angle increases CW (Y down), wheel rotY increases CCW (+Y up)
@@ -152,8 +191,8 @@ export class WheelInteraction {
       this.handlers.onScrub(wheelDelta);
     }
 
-    this.samples.push({ angle, time: now });
-    const cutoff = now - 130;
+    this.samples.push({ x: ev.clientX, y: ev.clientY, time: now });
+    const cutoff = now - 125;
     while (this.samples.length > 2 && this.samples[0].time < cutoff) {
       this.samples.shift();
     }
@@ -166,13 +205,17 @@ export class WheelInteraction {
     }
     this.activePointers.delete(ev.pointerId);
 
-    // If lifting one finger during a pinch, stay in pinch lock until all fingers lift
+    // Stay in pinch lock and suppress flick until all fingers lift
     if (this.gestureMode === 'pinch') {
+      this.samples = [];
+      this.lastPinchDist = null;
+      this.lastPinchMid = null;
+      this.lastPinchAngle = null;
+      this.pinchPointerIds = null;
+
       if (this.activePointers.size === 0) {
         this.gestureMode = 'idle';
         this.primaryPointerId = null;
-        this.lastPinchDist = null;
-        this.lastPinchMid = null;
       } else {
         const remaining = Array.from(this.activePointers.entries())[0];
         this.primaryPointerId = remaining[0];
@@ -184,21 +227,29 @@ export class WheelInteraction {
     if (ev.pointerId !== this.primaryPointerId) return;
     this.primaryPointerId = null;
 
+    if (this.gestureMode === 'orbit') {
+      this.gestureMode = 'idle';
+      this.samples = [];
+      this.isCrownDown = false;
+      return;
+    }
+
     const now = performance.now();
     const elapsed = now - this.pointerDownTime;
     const wasTap = !this.hasMovedSignificantly && elapsed < 360;
 
-    // Crisp tap on center crown triggers spring depression & spin (even in macro zoom)
+    // Crisp tap on center crown triggers spring depression & spin (even in macro zoom/orbit)
     if (this.isCrownDown && wasTap) {
       this.isCrownDown = false;
       this.gestureMode = 'idle';
+      this.samples = [];
       this.lastTapTime = 0;
       this.handlers.onCrownTap();
       return;
     }
     this.isCrownDown = false;
 
-    // Double-tap anywhere outside the crown resets view smoothly to 1.0x
+    // Double-tap anywhere outside the crown resets zoom, pan, and orbit yaw smoothly
     if (wasTap) {
       const distFromLastTap = Math.hypot(
         ev.clientX - this.lastTapPos.x,
@@ -216,24 +267,11 @@ export class WheelInteraction {
       this.lastTapPos = { x: ev.clientX, y: ev.clientY };
     }
 
-    // Compute tangential angular velocity only when flicking in 1x mode
+    // Compute tangential cross-product flick angular velocity in 1x mode (CW & CCW)
     if (this.gestureMode === 'scrub' && !this.cameraRig.isMacroActive() && this.samples.length >= 2) {
-      const first = this.samples[0];
-      const last = this.samples[this.samples.length - 1];
-      const dtSec = (last.time - first.time) / 1000;
-      if (dtSec > 0.012) {
-        let totalDelta = 0;
-        for (let i = 1; i < this.samples.length; i++) {
-          let d = this.samples[i].angle - this.samples[i - 1].angle;
-          if (d > Math.PI) d -= Math.PI * 2;
-          if (d < -Math.PI) d += Math.PI * 2;
-          totalDelta += d;
-        }
-        // Convert screen-CW angular speed to wheel rotY angular velocity
-        const omega = -(totalDelta / dtSec) * 1.18;
-        if (Math.abs(omega) >= 2.6) {
-          this.handlers.onFlick(omega);
-        }
+      const omega = this.computeCrossProductFlickOmega();
+      if (Math.abs(omega) >= 2.6) {
+        this.handlers.onFlick(omega);
       }
     }
 
@@ -274,25 +312,73 @@ export class WheelInteraction {
     this.canvas.addEventListener('pointerup', this.onPointerUp);
     this.canvas.addEventListener('pointercancel', this.onPointerUp);
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    this.canvas.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('keydown', this.onKeyDown);
   }
 
-  private getPointerAngleAroundHub(clientX: number, clientY: number): number {
-    const rect = this.canvas.getBoundingClientRect();
-    const hub = this.cameraRig.projectToScreen(this.hubWorld);
-    const localX = clientX - rect.left - hub.x;
-    const localY = clientY - rect.top - hub.y;
-    return Math.atan2(localY, localX);
-  }
-
-  private isInsideWheelZone(clientX: number, clientY: number): boolean {
+  private getWheelScreenMetrics(): { hubX: number; hubY: number; radiusPx: number } {
     const rect = this.canvas.getBoundingClientRect();
     const hub = this.cameraRig.projectToScreen(this.hubWorld);
     const edgeWorld = new THREE.Vector3(WHEEL_DIMENSIONS.outerRadius, 0.06, 0);
     const edge = this.cameraRig.projectToScreen(edgeWorld);
-    const wheelPxRadius = Math.hypot(edge.x - hub.x, edge.y - hub.y) * 1.15;
-    const dist = Math.hypot(clientX - rect.left - hub.x, clientY - rect.top - hub.y);
-    return dist <= wheelPxRadius && dist >= 16;
+    return {
+      hubX: hub.x + rect.left,
+      hubY: hub.y + rect.top,
+      radiusPx: Math.hypot(edge.x - hub.x, edge.y - hub.y),
+    };
+  }
+
+  /**
+   * Computes tangential cross-product angular velocity:
+   * omega = -(rx * vy - ry * vx) / Math.max(rSq, rMinSq)
+   * so straight thumb swipes across the rim spin naturally in both CW and CCW directions.
+   */
+  private computeCrossProductFlickOmega(): number {
+    const n = this.samples.length;
+    if (n < 2) return 0;
+
+    const { hubX, hubY, radiusPx } = this.getWheelScreenMetrics();
+    const rMin = Math.max(46, radiusPx * 0.42);
+    const rMinSq = rMin * rMin;
+    const latestTime = this.samples[n - 1].time;
+
+    let weightedOmega = 0;
+    let totalWeight = 0;
+
+    for (let i = 1; i < n; i++) {
+      const s0 = this.samples[i - 1];
+      const s1 = this.samples[i];
+      const dtSec = (s1.time - s0.time) / 1000;
+      if (dtSec <= 0.002) continue;
+
+      const rx = (s0.x + s1.x) * 0.5 - hubX;
+      const ry = (s0.y + s1.y) * 0.5 - hubY;
+      const vx = (s1.x - s0.x) / dtSec;
+      const vy = (s1.y - s0.y) / dtSec;
+      const rSq = rx * rx + ry * ry;
+
+      const segOmega = -(rx * vy - ry * vx) / Math.max(rSq, rMinSq);
+      const ageSec = Math.max(0, (latestTime - s1.time) / 1000);
+      const recency = Math.exp(-ageSec * 16);
+      const weight = dtSec * recency;
+
+      weightedOmega += segOmega * weight;
+      totalWeight += weight;
+    }
+
+    if (totalWeight <= 1e-5) return 0;
+    return (weightedOmega / totalWeight) * 1.2;
+  }
+
+  private getPointerAngleAroundHub(clientX: number, clientY: number): number {
+    const { hubX, hubY } = this.getWheelScreenMetrics();
+    return Math.atan2(clientY - hubY, clientX - hubX);
+  }
+
+  private isInsideWheelZone(clientX: number, clientY: number): boolean {
+    const { hubX, hubY, radiusPx } = this.getWheelScreenMetrics();
+    const dist = Math.hypot(clientX - hubX, clientY - hubY);
+    return dist <= radiusPx * 1.15 && dist >= 16;
   }
 
   private hitTestCrown(clientX: number, clientY: number): boolean {
@@ -310,6 +396,7 @@ export class WheelInteraction {
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('pointercancel', this.onPointerUp);
     this.canvas.removeEventListener('wheel', this.onWheel);
+    this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('keydown', this.onKeyDown);
   }
 }
