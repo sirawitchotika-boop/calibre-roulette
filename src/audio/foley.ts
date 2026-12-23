@@ -82,7 +82,7 @@ export class HorologicalFoley {
     this.whirGain = gain;
   }
 
-  public playPinStrike(intensity: number, isBoundaryPin: boolean): void {
+  public playPinStrike(intensity: number, isBoundaryPin: boolean, omegaAbs = 15): void {
     this.triggerHaptic(isBoundaryPin ? 14 : 8, false);
     if (!this.soundEnabled || !this.ctx || !this.noiseBuffer) return;
     if (this.ctx.state !== 'running') return;
@@ -93,47 +93,59 @@ export class HorologicalFoley {
     const pitchJitter = 1 + (Math.random() - 0.5) * 0.12;
     const boundaryShift = isBoundaryPin ? 0.90 : 1.06;
 
-    // Layer A: ultra-short ruby-on-brass filtered noise burst (2.5ms)
+    // Velocity-layered resonance: deep case ring at low RPM (<2.5 rad/s) vs crisp high-RPM ticks (>15 rad/s)
+    const speedT = Math.min(1, Math.max(0, (omegaAbs - 2.5) / 12.5));
+    const lowFreqA = 1420;
+    const lowFreqB = 2580;
+    const highFreqA = isBoundaryPin ? 1680 : 1850;
+    const highFreqB = isBoundaryPin ? 2940 : 3120;
+    const freqs = [
+      lowFreqA + (highFreqA - lowFreqA) * speedT,
+      lowFreqB + (highFreqB - lowFreqB) * speedT,
+    ];
+    const bodyRingSec = 0.036 + (0.028 - 0.036) * speedT;
+
+    // Layer A: ultra-short ruby-on-brass filtered noise burst
     const burst = this.ctx.createBufferSource();
     burst.buffer = this.noiseBuffer;
 
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 2800;
+    hp.frequency.value = 2400 + 400 * speedT;
 
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = 4200 * pitchJitter * boundaryShift;
+    bp.frequency.value = (3600 + 600 * speedT) * pitchJitter * boundaryShift;
     bp.Q.value = 3.2;
 
     const burstGain = this.ctx.createGain();
     burstGain.gain.setValueAtTime(0.0001, now);
     burstGain.gain.linearRampToValueAtTime((isBoundaryPin ? 0.24 : 0.14) * vel, now + 0.0005);
-    burstGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.008);
+    burstGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.008 + 0.002 * (1 - speedT));
 
     burst.connect(hp);
     hp.connect(bp);
     bp.connect(burstGain);
     burstGain.connect(this.ctx.destination);
-    burst.start(now, Math.random() * 0.8, 0.015);
+    burst.start(now, Math.random() * 0.8, 0.016);
 
-    // Layer B: dual short resonant metallic pings (1850Hz + 3120Hz, 28ms decay)
-    const freqs = isBoundaryPin ? [1680, 2940] : [1850, 3120];
+    // Layer B: dual short resonant metallic pings
     for (let i = 0; i < freqs.length; i++) {
       const osc = this.ctx.createOscillator();
       osc.type = i === 0 ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(freqs[i] * pitchJitter, now);
 
       const g = this.ctx.createGain();
-      const peak = (isBoundaryPin ? 0.065 : 0.038) * vel * (i === 0 ? 1 : 0.55);
+      const basePeak = isBoundaryPin ? 0.068 : 0.042;
+      const peak = basePeak * (0.9 + 0.18 * (1 - speedT)) * vel * (i === 0 ? 1 : 0.55);
       g.gain.setValueAtTime(0.0001, now);
       g.gain.linearRampToValueAtTime(peak, now + 0.0008);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + bodyRingSec);
 
       osc.connect(g);
       g.connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.034);
+      osc.stop(now + bodyRingSec + 0.008);
     }
   }
 

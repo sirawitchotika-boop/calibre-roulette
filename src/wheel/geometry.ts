@@ -1290,11 +1290,12 @@ export class HorologicalWheel {
     this.wheelGroup.rotation.y = wheelAngle;
     this.gearGroup.rotation.y = -0.35 * wheelAngle;
     this.intermediateGearGroup.rotation.y = 0.92 * wheelAngle;
-    this.pawlPivotGroup.rotation.y = pawlAngleRad;
+    const clampedPawl = THREE.MathUtils.clamp(pawlAngleRad, -0.4189, 0.4189);
+    this.pawlPivotGroup.rotation.y = clampedPawl;
 
     if (this.pawlTorsionSpring) {
-      this.pawlTorsionSpring.rotation.y = pawlAngleRad * 0.55;
-      const flex = 1 + Math.abs(pawlAngleRad) * 0.22;
+      this.pawlTorsionSpring.rotation.y = clampedPawl * 0.62;
+      const flex = 1 + Math.abs(clampedPawl) * 0.28;
       this.pawlTorsionSpring.scale.set(flex, 1, flex);
     }
 

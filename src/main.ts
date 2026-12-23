@@ -63,8 +63,8 @@ function bootstrap(): void {
 
   // ── Rigid-Body Pin-Pawl Physics ──
   const physics = new WheelPhysics({
-    onPinStrike: (intensity, isBoundary) => {
-      foley.playPinStrike(intensity, isBoundary);
+    onPinStrike: (intensity, isBoundary, omegaAbs) => {
+      foley.playPinStrike(intensity, isBoundary, omegaAbs);
     },
     onSpinComplete: (sectorIndex) => {
       winnerIndex = sectorIndex;
@@ -202,6 +202,12 @@ function bootstrap(): void {
       hud.update(store.getState(), false);
       noteInteraction();
       wake(12);
+    },
+    onScrubEnd: () => {
+      if (physics.releaseScrub()) {
+        noteInteraction();
+        wake(24);
+      }
     },
     isSpinning: () => physics.spinning,
   });

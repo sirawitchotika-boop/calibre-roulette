@@ -16,6 +16,7 @@ interface PointerPoint {
 export interface InteractionHandlers {
   onFlick: (omegaRadPerSec: number) => void;
   onScrub: (deltaAngleRad: number) => void;
+  onScrubEnd?: () => void;
   onCrownTap: () => void;
   onSpaceSpin: () => void;
   onUserGesture: () => void;
@@ -268,10 +269,12 @@ export class WheelInteraction {
     }
 
     // Compute tangential cross-product flick angular velocity in 1x mode (CW & CCW)
-    if (this.gestureMode === 'scrub' && !this.cameraRig.isMacroActive() && this.samples.length >= 2) {
-      const omega = this.computeCrossProductFlickOmega();
+    if (this.gestureMode === 'scrub' && !this.cameraRig.isMacroActive()) {
+      const omega = this.samples.length >= 2 ? this.computeCrossProductFlickOmega() : 0;
       if (Math.abs(omega) >= 2.6) {
         this.handlers.onFlick(omega);
+      } else {
+        this.handlers.onScrubEnd?.();
       }
     }
 
