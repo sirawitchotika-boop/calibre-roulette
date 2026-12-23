@@ -438,6 +438,8 @@ export interface HorologicalMaterials {
   smokedGold: THREE.MeshPhysicalMaterial;
   rubyJewel: THREE.MeshPhysicalMaterial;
   bluedSteel: THREE.MeshPhysicalMaterial;
+  brushedSteel: THREE.MeshPhysicalMaterial;
+  hairspringSteel: THREE.MeshPhysicalMaterial;
   perlageWell: THREE.MeshStandardMaterial;
   sapphireSheen: THREE.ShaderMaterial;
   guillocheNormal: THREE.DataTexture;
@@ -537,6 +539,19 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     metalness: 0.95,
   });
 
+  const brushedSteel = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#C4CCD6'),
+    roughness: 0.24,
+    metalness: 0.96,
+    anisotropy: 0.55,
+  });
+
+  const hairspringSteel = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#2E64B8'),
+    roughness: 0.20,
+    metalness: 0.92,
+  });
+
   const perlageWell = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#FFFFFF'),
     map: perlage.map,
@@ -574,6 +589,8 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     smokedGold,
     rubyJewel,
     bluedSteel,
+    brushedSteel,
+    hairspringSteel,
     perlageWell,
     sapphireSheen,
   ];
@@ -589,6 +606,8 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     smokedGold,
     rubyJewel,
     bluedSteel,
+    brushedSteel,
+    hairspringSteel,
     perlageWell,
     sapphireSheen,
     guillocheNormal: guilloche.normalMap,

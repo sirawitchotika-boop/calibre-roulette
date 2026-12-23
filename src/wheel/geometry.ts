@@ -102,12 +102,42 @@ function createTaperedDividerGeometry(
   return geo;
 }
 
+function createChamferedKnurlGeometry(
+  baseWidth: number,
+  tipWidth: number,
+  depth: number,
+  height: number
+): THREE.ExtrudeGeometry {
+  // Trapezoid in XY where +Y maps to -Z (radially outward) after rotateX(-PI/2)
+  const shape = new THREE.Shape();
+  shape.moveTo(-baseWidth * 0.5, -depth * 0.5);
+  shape.lineTo(baseWidth * 0.5, -depth * 0.5);
+  shape.lineTo(tipWidth * 0.5, depth * 0.5);
+  shape.lineTo(-tipWidth * 0.5, depth * 0.5);
+  shape.closePath();
+
+  const bevel = Math.min(baseWidth, depth) * 0.14;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 1,
+    steps: 1,
+  });
+  geo.rotateX(-Math.PI * 0.5);
+  geo.translate(0, -height * 0.5, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createEscapementGearGeometry(
   teethCount: number,
   innerRadius: number,
   rootRadius: number,
   tipRadius: number,
-  depth: number
+  depth: number,
+  spokeCount = 5
 ): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
   const step = (Math.PI * 2) / teethCount;
@@ -137,14 +167,76 @@ function createEscapementGearGeometry(
   bore.absarc(0, 0, innerRadius, 0, Math.PI * 2, true);
   shape.holes.push(bore);
 
-  const spokeCount = 5;
-  for (let s = 0; s < spokeCount; s++) {
-    const sa = (s / spokeCount) * Math.PI * 2;
-    const sStart = sa + 0.16;
-    const sEnd = sa + (Math.PI * 2) / spokeCount - 0.16;
+  if (spokeCount >= 3 && rootRadius * 0.78 > innerRadius * 1.48) {
+    const gap = spokeCount >= 5 ? 0.16 : 0.22;
+    for (let s = 0; s < spokeCount; s++) {
+      const sa = (s / spokeCount) * Math.PI * 2;
+      const sStart = sa + gap;
+      const sEnd = sa + (Math.PI * 2) / spokeCount - gap;
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, rootRadius * 0.80, sStart, sEnd, false);
+      hole.absarc(0, 0, innerRadius * 1.45, sEnd, sStart, true);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.003,
+    bevelSegments: 1,
+    curveSegments: 8,
+  });
+  geo.rotateX(-Math.PI * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSwissEscapeWheelGeometry(
+  teethCount: number,
+  innerRadius: number,
+  rootRadius: number,
+  tipRadius: number,
+  depth: number
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  const step = (Math.PI * 2) / teethCount;
+
+  // Asymmetric raked club-teeth characteristic of a Swiss lever escapement wheel
+  for (let i = 0; i < teethCount; i++) {
+    const a = i * step;
+    const base0 = a;
+    const leadingRoot = a + step * 0.24;
+    const leadingTip = a + step * 0.52;
+    const clubTip = a + step * 0.62;
+    const trailingRoot = a + step * 0.56;
+
+    const px = Math.cos(base0) * rootRadius;
+    const py = Math.sin(base0) * rootRadius;
+    if (i === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+
+    shape.lineTo(Math.cos(leadingRoot) * rootRadius, Math.sin(leadingRoot) * rootRadius);
+    shape.lineTo(Math.cos(leadingTip) * tipRadius, Math.sin(leadingTip) * tipRadius);
+    shape.lineTo(Math.cos(clubTip) * (tipRadius * 0.96), Math.sin(clubTip) * (tipRadius * 0.96));
+    shape.lineTo(Math.cos(trailingRoot) * rootRadius, Math.sin(trailingRoot) * rootRadius);
+  }
+  shape.closePath();
+
+  const bore = new THREE.Path();
+  bore.absarc(0, 0, innerRadius, 0, Math.PI * 2, true);
+  shape.holes.push(bore);
+
+  const spokes = 3;
+  for (let s = 0; s < spokes; s++) {
+    const sa = (s / spokes) * Math.PI * 2;
+    const sStart = sa + 0.24;
+    const sEnd = sa + (Math.PI * 2) / spokes - 0.24;
     const hole = new THREE.Path();
-    hole.absarc(0, 0, rootRadius * 0.80, sStart, sEnd, false);
-    hole.absarc(0, 0, innerRadius * 1.48, sEnd, sStart, true);
+    hole.absarc(0, 0, rootRadius * 0.78, sStart, sEnd, false);
+    hole.absarc(0, 0, innerRadius * 1.55, sEnd, sStart, true);
     hole.closePath();
     shape.holes.push(hole);
   }
@@ -152,10 +244,120 @@ function createEscapementGearGeometry(
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.005,
-    bevelSize: 0.004,
+    bevelThickness: 0.0025,
+    bevelSize: 0.002,
     bevelSegments: 1,
-    curveSegments: 8,
+    curveSegments: 6,
+  });
+  geo.rotateX(-Math.PI * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createBalanceWheelGeometry(
+  outerRadius: number,
+  rimWidth: number,
+  depth: number
+): THREE.ExtrudeGeometry {
+  const innerRim = outerRadius - rimWidth;
+  const hubRadius = 0.044;
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, outerRadius, 0, Math.PI * 2, false);
+
+  const spokes = 3;
+  for (let s = 0; s < spokes; s++) {
+    const sa = (s / spokes) * Math.PI * 2;
+    const gap = 0.14;
+    const sStart = sa + gap;
+    const sEnd = sa + (Math.PI * 2) / spokes - gap;
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerRim, sStart, sEnd, false);
+    hole.absarc(0, 0, hubRadius, sEnd, sStart, true);
+    hole.closePath();
+    shape.holes.push(hole);
+  }
+
+  const bore = new THREE.Path();
+  bore.absarc(0, 0, 0.018, 0, Math.PI * 2, true);
+  shape.holes.push(bore);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.0025,
+    bevelSize: 0.002,
+    bevelSegments: 1,
+    curveSegments: 24,
+  });
+  geo.rotateX(-Math.PI * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSpiralHairspringGeometry(
+  turns: number,
+  rStart: number,
+  rEnd: number,
+  tubeRadius: number,
+  yOffset: number
+): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  const steps = Math.max(64, Math.round(turns * 24));
+  const totalAngle = turns * Math.PI * 2;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = t * totalAngle;
+    const r = rStart + (rEnd - rStart) * t;
+    pts.push(new THREE.Vector3(Math.cos(angle) * r, yOffset, Math.sin(angle) * r));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, steps, tubeRadius, 6, false);
+}
+
+function createTorsionSpringGeometry(
+  turns: number,
+  rStart: number,
+  rEnd: number,
+  heightDelta: number,
+  tubeRadius: number
+): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = [];
+  const steps = 48;
+  const totalAngle = turns * Math.PI * 2;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = t * totalAngle;
+    const r = rStart + (rEnd - rStart) * t;
+    const y = t * heightDelta;
+    pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, steps, tubeRadius, 6, false);
+}
+
+function createTridentArmGeometry(
+  length: number,
+  hubWidth: number,
+  tipWidth: number,
+  depth: number
+): THREE.ExtrudeGeometry {
+  // Runs from origin along +Y (which maps to -Z after rotateX(-PI/2))
+  const shape = new THREE.Shape();
+  shape.moveTo(-hubWidth * 0.5, 0);
+  shape.lineTo(hubWidth * 0.5, 0);
+  shape.lineTo(hubWidth * 0.36, length * 0.45);
+  shape.lineTo(tipWidth * 0.5, length);
+  shape.lineTo(-tipWidth * 0.5, length);
+  shape.lineTo(-hubWidth * 0.36, length * 0.45);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+    steps: 1,
   });
   geo.rotateX(-Math.PI * 0.5);
   geo.computeVertexNormals();
@@ -222,7 +424,12 @@ export class HorologicalWheel {
   private readonly sectorsGroup = new THREE.Group();
   private readonly dividersGroup = new THREE.Group();
   private readonly pinsGroup = new THREE.Group();
+  private readonly intermediateGearGroup = new THREE.Group();
+  private readonly balanceWheelGroup = new THREE.Group();
+  private readonly escapeWheelGroup = new THREE.Group();
   private readonly materials: HorologicalMaterials;
+  private hairspringMesh: THREE.Mesh | null = null;
+  private pawlTorsionSpring: THREE.Mesh | null = null;
 
   private sectorEntries: SectorEntry[] = [];
   private pins: PinDefinition[] = [];
@@ -230,6 +437,7 @@ export class HorologicalWheel {
   private crownPressOffset = 0;
   private crownPressVel = 0;
   private winnerIndex: number | null = null;
+  private lastEscapeBeat = -1;
   private labelTextureDisposers: Array<() => void> = [];
 
   private readonly staticGeometries: THREE.BufferGeometry[] = [];
@@ -309,9 +517,12 @@ export class HorologicalWheel {
       new THREE.Vector2(2.44, 0.22),
       new THREE.Vector2(2.34, 0.22),
       new THREE.Vector2(2.32, 0.17),
-      // Inner well floor supporting dial
+      // Inner well floor supporting dial, stepping down cleanly into the open-heart movement well
       new THREE.Vector2(2.12, -0.02),
-      new THREE.Vector2(0.0, -0.02),
+      new THREE.Vector2(0.655, -0.02),
+      new THREE.Vector2(0.642, -0.032),
+      new THREE.Vector2(0.635, -0.095),
+      new THREE.Vector2(0.0, -0.095),
     ];
 
     const caseGeo = this.trackGeo(new THREE.LatheGeometry(caseProfile, 96));
@@ -333,9 +544,9 @@ export class HorologicalWheel {
     lowerTrim.position.y = -0.19;
     this.root.add(lowerTrim);
 
-    // 72-Tooth Coin-Edge Knurling via InstancedMesh around outer case wall (radius = 2.63)
+    // 72-Tooth Coin-Edge Knurling via InstancedMesh with chamfered trapezoidal flutes
     const toothCount = 72;
-    const toothGeo = this.trackGeo(new THREE.BoxGeometry(0.052, 0.25, 0.044));
+    const toothGeo = this.trackGeo(createChamferedKnurlGeometry(0.060, 0.034, 0.048, 0.236));
     const knurlMesh = new THREE.InstancedMesh(
       toothGeo,
       this.materials.brushedTitanium,
@@ -414,12 +625,67 @@ export class HorologicalWheel {
     this.root.add(trackMesh);
   }
 
+  private addSlottedBluedScrew(
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    height: number,
+    slotAngle: number
+  ): void {
+    const headGeo = this.trackGeo(new THREE.CylinderGeometry(radius, radius, height, 16));
+    const head = new THREE.Mesh(headGeo, this.materials.bluedSteel);
+    head.position.set(x, y, z);
+    parent.add(head);
+
+    const slotGeo = this.trackGeo(new THREE.BoxGeometry(radius * 1.85, height * 0.42, radius * 0.28));
+    const slot = new THREE.Mesh(slotGeo, this.materials.darkTitanium);
+    slot.position.set(x, y + height * 0.42, z);
+    slot.rotation.y = slotAngle;
+    parent.add(slot);
+  }
+
+  private addRubyChaton(
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    rubyRadius: number
+  ): void {
+    const chatonGeo = this.trackGeo(new THREE.TorusGeometry(rubyRadius * 1.24, rubyRadius * 0.28, 12, 24));
+    const chaton = new THREE.Mesh(chatonGeo, this.materials.polishedGold);
+    chaton.rotation.x = Math.PI * 0.5;
+    chaton.position.set(x, y + rubyRadius * 0.14, z);
+    parent.add(chaton);
+
+    const rubyGeo = this.trackGeo(
+      new THREE.SphereGeometry(rubyRadius, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58)
+    );
+    const ruby = new THREE.Mesh(rubyGeo, this.materials.rubyJewel);
+    ruby.position.set(x, y - rubyRadius * 0.04, z);
+    ruby.scale.set(1, 0.72, 1);
+    parent.add(ruby);
+  }
+
   private buildLayer3CenterCore(): void {
-    // Recessed dark metallic well (r = 0.64) with perlage graining
-    const wellGeo = this.trackGeo(new THREE.CylinderGeometry(0.645, 0.645, 0.04, 64));
+    // 1. Sunken perlage movement well floor at y = -0.09 with dark beveled retaining wall
+    const wellGeo = this.trackGeo(new THREE.CylinderGeometry(0.642, 0.642, 0.02, 64));
     const well = new THREE.Mesh(wellGeo, this.materials.perlageWell);
-    well.position.y = 0.02;
+    well.position.y = -0.10; // top face sits at exact y = -0.09
     this.root.add(well);
+
+    const wallProfile: THREE.Vector2[] = [
+      new THREE.Vector2(0.618, -0.092),
+      new THREE.Vector2(0.618, 0.068),
+      new THREE.Vector2(0.632, 0.092),
+      new THREE.Vector2(0.662, 0.092),
+      new THREE.Vector2(0.662, -0.092),
+    ];
+    const wallGeo = this.trackGeo(new THREE.LatheGeometry(wallProfile, 72));
+    wallGeo.computeVertexNormals();
+    const wallMesh = new THREE.Mesh(wallGeo, this.materials.darkTitanium);
+    this.root.add(wallMesh);
 
     // Outer satin gold retaining collar around the open-heart core
     const collarGeo = this.trackGeo(new THREE.TorusGeometry(0.652, 0.024, 14, 64));
@@ -428,42 +694,135 @@ export class HorologicalWheel {
     collar.position.y = 0.095;
     this.root.add(collar);
 
-    // Counter-rotating 24-tooth mechanical escapement gear (-0.35x wheel delta)
-    const gearGeo = this.trackGeo(createEscapementGearGeometry(24, 0.14, 0.50, 0.575, 0.028));
-    const gearMesh = new THREE.Mesh(gearGeo, this.materials.champagneGold);
-    gearMesh.position.y = 0.052;
-    this.gearGroup.add(gearMesh);
+    // 2a. Main spoked 28-tooth champagne-gold drive wheel (y = -0.02, -0.35 * wheelAngle)
+    const driveGearGeo = this.trackGeo(createEscapementGearGeometry(28, 0.11, 0.505, 0.568, 0.026, 5));
+    const driveGearMesh = new THREE.Mesh(driveGearGeo, this.materials.champagneGold);
+    driveGearMesh.position.y = -0.02;
+    this.gearGroup.add(driveGearMesh);
 
-    // Inner steel balance ring accent
-    const balGeo = this.trackGeo(new THREE.TorusGeometry(0.41, 0.012, 10, 48));
-    const balRing = new THREE.Mesh(balGeo, this.materials.polishedGold);
-    balRing.rotation.x = Math.PI * 0.5;
-    balRing.position.y = 0.088;
-    this.gearGroup.add(balRing);
+    const driveArborGeo = this.trackGeo(new THREE.CylinderGeometry(0.065, 0.075, 0.09, 20));
+    const driveArbor = new THREE.Mesh(driveArborGeo, this.materials.brushedSteel);
+    driveArbor.position.y = -0.02;
+    this.gearGroup.add(driveArbor);
+
+    const driveTrackGeo = this.trackGeo(new THREE.TorusGeometry(0.41, 0.011, 10, 56));
+    const driveTrack = new THREE.Mesh(driveTrackGeo, this.materials.polishedGold);
+    driveTrack.rotation.x = Math.PI * 0.5;
+    driveTrack.position.y = 0.008;
+    this.gearGroup.add(driveTrack);
 
     this.root.add(this.gearGroup);
 
-    // Clickable stepped center crown cap (spring depresses -0.04 Y when tapped)
+    // 2b. Offset meshing 14-tooth brushed-steel intermediate pinion + gear
+    //     pos (0.23, 0.025, 0.13), rotating at +0.92 * wheelAngle
+    this.intermediateGearGroup.position.set(0.23, 0.025, 0.13);
+    const interGearGeo = this.trackGeo(createEscapementGearGeometry(14, 0.036, 0.132, 0.165, 0.020, 4));
+    const interGearMesh = new THREE.Mesh(interGearGeo, this.materials.brushedSteel);
+    this.intermediateGearGroup.add(interGearMesh);
+
+    const interPinionGeo = this.trackGeo(createEscapementGearGeometry(8, 0.018, 0.048, 0.068, 0.034, 0));
+    const interPinionMesh = new THREE.Mesh(interPinionGeo, this.materials.smokedGold);
+    interPinionMesh.position.y = -0.012;
+    this.intermediateGearGroup.add(interPinionMesh);
+
+    const interCapGeo = this.trackGeo(new THREE.CylinderGeometry(0.028, 0.032, 0.038, 16));
+    const interCap = new THREE.Mesh(interCapGeo, this.materials.polishedGold);
+    interCap.position.y = 0.016;
+    this.intermediateGearGroup.add(interCap);
+
+    this.root.add(this.intermediateGearGroup);
+
+    // 2c. Living 4 Hz (28,800 vph) oscillating balance wheel with spiral hairspring
+    //     pos (-0.17, 0.075, -0.09), r = 0.21
+    this.balanceWheelGroup.position.set(-0.17, 0.075, -0.09);
+    const balanceGeo = this.trackGeo(createBalanceWheelGeometry(0.21, 0.026, 0.015));
+    const balanceMesh = new THREE.Mesh(balanceGeo, this.materials.brushedSteel);
+    this.balanceWheelGroup.add(balanceMesh);
+
+    // 8 tiny champagne-gold micro-poising weights around the balance wheel rim
+    const poiseGeo = this.trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.018, 10));
+    const poiseWeights = new THREE.InstancedMesh(poiseGeo, this.materials.polishedGold, 8);
+    const pDummy = new THREE.Object3D();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      pDummy.position.set(Math.sin(a) * 0.214, 0.008, -Math.cos(a) * 0.214);
+      pDummy.rotation.set(0, -a, Math.PI * 0.5);
+      pDummy.updateMatrix();
+      poiseWeights.setMatrixAt(i, pDummy.matrix);
+    }
+    poiseWeights.instanceMatrix.needsUpdate = true;
+    this.balanceWheelGroup.add(poiseWeights);
+
+    // Balance hub collet & pivot ruby jewel
+    const colletGeo = this.trackGeo(new THREE.CylinderGeometry(0.032, 0.036, 0.028, 16));
+    const collet = new THREE.Mesh(colletGeo, this.materials.polishedGold);
+    collet.position.y = 0.014;
+    this.balanceWheelGroup.add(collet);
+
+    const balPivotRubyGeo = this.trackGeo(new THREE.SphereGeometry(0.018, 14, 10));
+    const balPivotRuby = new THREE.Mesh(balPivotRubyGeo, this.materials.rubyJewel);
+    balPivotRuby.position.y = 0.028;
+    balPivotRuby.scale.set(1, 0.65, 1);
+    this.balanceWheelGroup.add(balPivotRuby);
+
+    // Visible 4.5-turn Archimedes spiral hairspring breathing in sync with oscillation
+    const hairspringGeo = this.trackGeo(
+      createSpiralHairspringGeometry(4.5, 0.028, 0.142, 0.0042, 0.022)
+    );
+    this.hairspringMesh = new THREE.Mesh(hairspringGeo, this.materials.hairspringSteel);
+    this.balanceWheelGroup.add(this.hairspringMesh);
+
+    this.root.add(this.balanceWheelGroup);
+
+    // 2d. Stepping 12-tooth Swiss escape wheel
+    //     pos (0.14, 0.052, -0.17), r = 0.125
+    this.escapeWheelGroup.position.set(0.14, 0.052, -0.17);
+    const escapeGeo = this.trackGeo(
+      createSwissEscapeWheelGeometry(12, 0.022, 0.092, 0.125, 0.016)
+    );
+    const escapeMesh = new THREE.Mesh(escapeGeo, this.materials.polishedGold);
+    this.escapeWheelGroup.add(escapeMesh);
+
+    const escapeArborGeo = this.trackGeo(new THREE.CylinderGeometry(0.022, 0.026, 0.052, 14));
+    const escapeArbor = new THREE.Mesh(escapeArborGeo, this.materials.brushedSteel);
+    escapeArbor.position.y = -0.004;
+    this.escapeWheelGroup.add(escapeArbor);
+
+    this.root.add(this.escapeWheelGroup);
+
+    // 3. Open-heart chamfered titanium + polished-gold viewing bezel & sculpted trident bridge
+    //    Mount on crownGroup so tapping the center depresses the bezel ring & spins the wheel
     this.crownGroup.position.y = 0;
 
-    const crownBaseGeo = this.trackGeo(new THREE.CylinderGeometry(0.32, 0.36, 0.095, 48));
-    const crownBase = new THREE.Mesh(crownBaseGeo, this.materials.brushedTitanium);
-    crownBase.position.y = 0.125;
-    this.crownGroup.add(crownBase);
+    // Open-heart chamfered viewing bezel (r = 0.44..0.50, y = 0.132..0.178)
+    const bezelProfile: THREE.Vector2[] = [
+      new THREE.Vector2(0.442, 0.132),
+      new THREE.Vector2(0.498, 0.132),
+      new THREE.Vector2(0.504, 0.145),
+      new THREE.Vector2(0.498, 0.168),
+      new THREE.Vector2(0.482, 0.178),
+      new THREE.Vector2(0.452, 0.178),
+      new THREE.Vector2(0.442, 0.166),
+      new THREE.Vector2(0.442, 0.132),
+    ];
+    const bezelGeo = this.trackGeo(new THREE.LatheGeometry(bezelProfile, 64));
+    bezelGeo.computeVertexNormals();
+    const bezelMesh = new THREE.Mesh(bezelGeo, this.materials.brushedTitanium);
+    this.crownGroup.add(bezelMesh);
 
-    const crownBezelGeo = this.trackGeo(new THREE.TorusGeometry(0.315, 0.018, 12, 48));
-    const crownBezel = new THREE.Mesh(crownBezelGeo, this.materials.polishedGold);
-    crownBezel.rotation.x = Math.PI * 0.5;
-    crownBezel.position.y = 0.172;
-    this.crownGroup.add(crownBezel);
+    const bezelLipGeo = this.trackGeo(new THREE.TorusGeometry(0.466, 0.012, 12, 64));
+    const bezelLip = new THREE.Mesh(bezelLipGeo, this.materials.polishedGold);
+    bezelLip.rotation.x = Math.PI * 0.5;
+    bezelLip.position.y = 0.180;
+    this.crownGroup.add(bezelLip);
 
-    // Tiny crown rim knurling ticks (24 flutes)
-    const knurlGeo = this.trackGeo(new THREE.BoxGeometry(0.022, 0.068, 0.018));
+    // 24 chamfered trapezoidal crown knurling flutes around outer viewing bezel wall (r = 0.504)
+    const knurlGeo = this.trackGeo(createChamferedKnurlGeometry(0.036, 0.018, 0.022, 0.030));
     const crownKnurl = new THREE.InstancedMesh(knurlGeo, this.materials.champagneGold, 24);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
-      dummy.position.set(Math.sin(a) * 0.34, 0.128, -Math.cos(a) * 0.34);
+      dummy.position.set(Math.sin(a) * 0.506, 0.152, -Math.cos(a) * 0.506);
       dummy.rotation.set(0, -a, 0);
       dummy.updateMatrix();
       crownKnurl.setMatrixAt(i, dummy.matrix);
@@ -471,38 +830,70 @@ export class HorologicalWheel {
     crownKnurl.instanceMatrix.needsUpdate = true;
     this.crownGroup.add(crownKnurl);
 
-    // Gold ruby chaton collar + recessed ruby jewel bearing
-    const chatonGeo = this.trackGeo(new THREE.TorusGeometry(0.115, 0.020, 14, 32));
-    const chaton = new THREE.Mesh(chatonGeo, this.materials.polishedGold);
-    chaton.rotation.x = Math.PI * 0.5;
-    chaton.position.y = 0.19;
-    this.crownGroup.add(chaton);
+    // Sculpted beveled Y/trident skeleton bridge with 3 open-sightline arms
+    // Align arms directly over the balance wheel (-0.17, -0.09), escape wheel (0.14, -0.17),
+    // and 6 o'clock anchor foot (0, +0.455) so sightlines into the gears stay wide open
+    const bridgeY = 0.148;
+    const hubRingGeo = this.trackGeo(new THREE.TorusGeometry(0.072, 0.020, 12, 32));
+    const hubRing = new THREE.Mesh(hubRingGeo, this.materials.brushedTitanium);
+    hubRing.rotation.x = Math.PI * 0.5;
+    hubRing.position.y = bridgeY + 0.01;
+    this.crownGroup.add(hubRing);
 
-    const rubyGeo = this.trackGeo(new THREE.SphereGeometry(0.105, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55));
-    const ruby = new THREE.Mesh(rubyGeo, this.materials.rubyJewel);
-    ruby.position.y = 0.168;
-    ruby.scale.set(1, 0.65, 1);
-    this.crownGroup.add(ruby);
+    const bridgeTargets: Array<{ x: number; z: number; hasJewel: boolean; jewelDist: number }> = [
+      { x: -0.17, z: -0.09, hasJewel: true, jewelDist: Math.hypot(-0.17, -0.09) },
+      { x: 0.14, z: -0.17, hasJewel: true, jewelDist: Math.hypot(0.14, -0.17) },
+      { x: 0.0, z: 0.455, hasJewel: false, jewelDist: 0 },
+    ];
 
-    // 6 Blued steel slotted micro-screws around center crown bridge
-    const screwHeadGeo = this.trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.016, 16));
-    const slotGeo = this.trackGeo(new THREE.BoxGeometry(0.044, 0.008, 0.006));
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const sx = Math.sin(a) * 0.225;
-      const sz = -Math.cos(a) * 0.225;
+    const armGeo = this.trackGeo(createTridentArmGeometry(0.455, 0.078, 0.064, 0.022));
+    for (const target of bridgeTargets) {
+      const armAngle = Math.atan2(target.x, -target.z);
+      const arm = new THREE.Mesh(armGeo, this.materials.brushedTitanium);
+      arm.position.set(0, bridgeY, 0);
+      arm.rotation.y = -armAngle;
+      this.crownGroup.add(arm);
 
-      const screw = new THREE.Mesh(screwHeadGeo, this.materials.bluedSteel);
-      screw.position.set(sx, 0.178, sz);
-      this.crownGroup.add(screw);
+      // Slim polished gold top chamfer fillet spine on each trident arm
+      const spineGeo = this.trackGeo(createTridentArmGeometry(0.448, 0.028, 0.022, 0.008));
+      const spine = new THREE.Mesh(spineGeo, this.materials.polishedGold);
+      spine.position.set(0, bridgeY + 0.022, 0);
+      spine.rotation.y = -armAngle;
+      this.crownGroup.add(spine);
 
-      const slot = new THREE.Mesh(slotGeo, this.materials.darkTitanium);
-      slot.position.set(sx, 0.185, sz);
-      slot.rotation.y = a * 1.7 + 0.4;
-      this.crownGroup.add(slot);
+      if (target.hasJewel) {
+        const jx = Math.sin(armAngle) * target.jewelDist;
+        const jz = -Math.cos(armAngle) * target.jewelDist;
+        this.addRubyChaton(this.crownGroup, jx, bridgeY + 0.024, jz, 0.036);
+      }
     }
 
-    // Invisible generous hit-target disc for easy mobile crown tap raycasting
+    // Center main ruby jewel chaton (3rd ruby chaton on the trident bridge)
+    this.addRubyChaton(this.crownGroup, 0, bridgeY + 0.024, 0, 0.052);
+
+    // 6 Blued-steel slotted micro-screws framing the viewing bezel & bridge feet
+    const screwAngles = [
+      Math.atan2(-0.17, 0.09) - 0.14,
+      Math.atan2(-0.17, 0.09) + 0.14,
+      Math.atan2(0.14, 0.17) - 0.14,
+      Math.atan2(0.14, 0.17) + 0.14,
+      Math.PI - 0.15,
+      Math.PI + 0.15,
+    ];
+    for (let i = 0; i < screwAngles.length; i++) {
+      const sa = screwAngles[i];
+      this.addSlottedBluedScrew(
+        this.crownGroup,
+        Math.sin(sa) * 0.47,
+        0.184,
+        -Math.cos(sa) * 0.47,
+        0.020,
+        0.012,
+        sa * 1.4 + i * 0.7
+      );
+    }
+
+    // Invisible generous hit-target cylinder so tapping the center still depresses & spins
     const hitGeo = this.trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 0.26, 24));
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     this.staticMaterials.push(hitMat);
@@ -515,80 +906,175 @@ export class HorologicalWheel {
   }
 
   private buildLayer4EscapementPawl(): void {
-    // Stationary outer anchor bridge anchored to case at exact 12 o'clock (-Z)
+    // Stationary sculpted beveled horological anchor bridge at exact 12 o'clock (-Z)
     const bridgeGroup = new THREE.Group();
-    bridgeGroup.position.set(0, 0.20, -2.50);
+    bridgeGroup.position.set(0, 0.185, -2.47);
 
-    const baseGeo = this.trackGeo(new THREE.BoxGeometry(0.46, 0.12, 0.44));
+    // Chamfered shouldered titanium bridge plate
+    const bridgeShape = new THREE.Shape();
+    bridgeShape.moveTo(-0.26, -0.15);
+    bridgeShape.lineTo(-0.29, -0.06);
+    bridgeShape.lineTo(-0.24, 0.11);
+    bridgeShape.lineTo(-0.15, 0.20);
+    bridgeShape.lineTo(0.15, 0.20);
+    bridgeShape.lineTo(0.24, 0.11);
+    bridgeShape.lineTo(0.29, -0.06);
+    bridgeShape.lineTo(0.26, -0.15);
+    bridgeShape.lineTo(0.12, -0.21);
+    bridgeShape.lineTo(-0.12, -0.21);
+    bridgeShape.closePath();
+
+    const baseGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(bridgeShape, {
+        depth: 0.068,
+        bevelEnabled: true,
+        bevelThickness: 0.012,
+        bevelSize: 0.012,
+        bevelSegments: 2,
+      })
+    );
+    baseGeo.rotateX(-Math.PI * 0.5);
+    baseGeo.computeVertexNormals();
     const base = new THREE.Mesh(baseGeo, this.materials.brushedTitanium);
-    base.position.set(0, 0.0, 0.02);
     bridgeGroup.add(base);
 
-    const bevelGeo = this.trackGeo(new THREE.BoxGeometry(0.36, 0.032, 0.34));
-    const bevel = new THREE.Mesh(bevelGeo, this.materials.champagneGold);
-    bevel.position.set(0, 0.068, 0.02);
-    bridgeGroup.add(bevel);
+    // Recessed polished champagne-gold inlay plate crowning the bridge shoulders
+    const inlayShape = new THREE.Shape();
+    inlayShape.moveTo(-0.20, -0.10);
+    inlayShape.lineTo(-0.21, -0.02);
+    inlayShape.lineTo(-0.17, 0.09);
+    inlayShape.lineTo(-0.10, 0.145);
+    inlayShape.lineTo(0.10, 0.145);
+    inlayShape.lineTo(0.17, 0.09);
+    inlayShape.lineTo(0.21, -0.02);
+    inlayShape.lineTo(0.20, -0.10);
+    inlayShape.lineTo(0.08, -0.145);
+    inlayShape.lineTo(-0.08, -0.145);
+    inlayShape.closePath();
 
-    // Dual flanking titanium retaining screws
-    const boltGeo = this.trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 16));
-    for (const side of [-1, 1]) {
-      const bolt = new THREE.Mesh(boltGeo, this.materials.polishedGold);
-      bolt.position.set(side * 0.15, 0.072, -0.09);
-      bridgeGroup.add(bolt);
-    }
+    const inlayGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(inlayShape, {
+        depth: 0.016,
+        bevelEnabled: true,
+        bevelThickness: 0.005,
+        bevelSize: 0.005,
+        bevelSegments: 2,
+      })
+    );
+    inlayGeo.rotateX(-Math.PI * 0.5);
+    inlayGeo.computeVertexNormals();
+    const inlay = new THREE.Mesh(inlayGeo, this.materials.champagneGold);
+    inlay.position.y = 0.068;
+    bridgeGroup.add(inlay);
+
+    // Two slotted blued-steel retaining screws anchoring the bridge shoulders
+    this.addSlottedBluedScrew(bridgeGroup, -0.145, 0.088, -0.02, 0.032, 0.020, 0.42);
+    this.addSlottedBluedScrew(bridgeGroup, 0.145, 0.088, -0.02, 0.032, 0.020, -0.35);
 
     this.root.add(bridgeGroup);
 
     // Pivoting escapement pawl arm mounted at exact (0, 0.26, -2.28)
     this.pawlPivotGroup.position.set(0, WHEEL_DIMENSIONS.pawlPivotY, WHEEL_DIMENSIONS.pawlPivotZ);
 
-    // Ruby jewel pivot bearing + gold chaton + retaining screw
-    const pivotHousingGeo = this.trackGeo(new THREE.CylinderGeometry(0.11, 0.12, 0.055, 28));
+    // Coiled champagne-gold torsion return spring around the ruby pivot bearing
+    const torsionGeo = this.trackGeo(
+      createTorsionSpringGeometry(2.35, 0.086, 0.146, 0.022, 0.006)
+    );
+    this.pawlTorsionSpring = new THREE.Mesh(torsionGeo, this.materials.polishedGold);
+    this.pawlTorsionSpring.position.y = -0.008;
+    this.pawlPivotGroup.add(this.pawlTorsionSpring);
+
+    // Ruby jewel pivot bearing + gold chaton + slotted blued-steel retaining screw
+    const pivotHousingGeo = this.trackGeo(new THREE.CylinderGeometry(0.098, 0.108, 0.056, 28));
     const pivotHousing = new THREE.Mesh(pivotHousingGeo, this.materials.polishedGold);
     this.pawlPivotGroup.add(pivotHousing);
 
-    const pivotRubyGeo = this.trackGeo(new THREE.CylinderGeometry(0.062, 0.062, 0.066, 24));
+    const pivotRubyGeo = this.trackGeo(new THREE.CylinderGeometry(0.056, 0.056, 0.066, 24));
     const pivotRuby = new THREE.Mesh(pivotRubyGeo, this.materials.rubyJewel);
     pivotRuby.position.y = 0.008;
     this.pawlPivotGroup.add(pivotRuby);
 
-    const pinScrewGeo = this.trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.076, 16));
-    const pinScrew = new THREE.Mesh(pinScrewGeo, this.materials.bluedSteel);
-    pinScrew.position.y = 0.012;
-    this.pawlPivotGroup.add(pinScrew);
+    this.addSlottedBluedScrew(this.pawlPivotGroup, 0, 0.044, 0, 0.022, 0.016, 0.78);
 
-    // Sculpted watch-hand / horological anchor pawl pointing toward +Z (over pin ring at z = -2.15)
+    // Sculpted polished gold anchor fork pointing toward +Z (over pin ring at z = -2.15)
     const armShape = new THREE.Shape();
-    armShape.moveTo(-0.075, 0.0);
-    armShape.lineTo(0.075, 0.0);
-    armShape.lineTo(0.048, 0.14);
-    armShape.lineTo(0.012, 0.34);
-    armShape.lineTo(0.0, 0.38);
-    armShape.lineTo(-0.012, 0.34);
-    armShape.lineTo(-0.048, 0.14);
+    armShape.moveTo(-0.072, 0.0);
+    armShape.lineTo(0.072, 0.0);
+    armShape.lineTo(0.048, 0.105);
+    // Forked anchor jaws cradling the ruby pallet stone
+    armShape.lineTo(0.056, 0.185);
+    armShape.lineTo(0.030, 0.215);
+    armShape.lineTo(0.018, 0.165);
+    armShape.lineTo(0.0, 0.155);
+    armShape.lineTo(-0.018, 0.165);
+    armShape.lineTo(-0.030, 0.215);
+    armShape.lineTo(-0.056, 0.185);
+    armShape.lineTo(-0.048, 0.105);
     armShape.closePath();
 
     const armGeo = this.trackGeo(
       new THREE.ExtrudeGeometry(armShape, {
-        depth: 0.036,
+        depth: 0.034,
         bevelEnabled: true,
-        bevelThickness: 0.008,
-        bevelSize: 0.006,
+        bevelThickness: 0.007,
+        bevelSize: 0.005,
         bevelSegments: 2,
       })
     );
     // Rotate so +Y of shape points along +Z toward dial center
     armGeo.rotateX(Math.PI * 0.5);
+    armGeo.computeVertexNormals();
     const armMesh = new THREE.Mesh(armGeo, this.materials.polishedGold);
-    armMesh.position.y = 0.02;
+    armMesh.position.y = 0.020;
     this.pawlPivotGroup.add(armMesh);
 
-    // Tiny downward-facing contact tooth at the tip engaging the rim pins
-    const toothGeo = this.trackGeo(new THREE.ConeGeometry(0.024, 0.135, 12));
-    const tooth = new THREE.Mesh(toothGeo, this.materials.polishedGold);
-    tooth.rotation.x = Math.PI;
-    tooth.position.set(0, -0.055, 0.14);
-    this.pawlPivotGroup.add(tooth);
+    // Delicate flanking polished gold index needle projecting over the dial edge
+    const needleShape = new THREE.Shape();
+    needleShape.moveTo(-0.022, 0.16);
+    needleShape.lineTo(0.022, 0.16);
+    needleShape.lineTo(0.008, 0.34);
+    needleShape.lineTo(0.0, 0.385);
+    needleShape.lineTo(-0.008, 0.34);
+    needleShape.closePath();
+
+    const needleGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(needleShape, {
+        depth: 0.016,
+        bevelEnabled: true,
+        bevelThickness: 0.004,
+        bevelSize: 0.003,
+        bevelSegments: 1,
+      })
+    );
+    needleGeo.rotateX(Math.PI * 0.5);
+    needleGeo.computeVertexNormals();
+    const needle = new THREE.Mesh(needleGeo, this.materials.polishedGold);
+    needle.position.y = 0.018;
+    this.pawlPivotGroup.add(needle);
+
+    // Faceted chisel-cut ruby pallet stone seated inside the anchor fork engaging the rim pins
+    const palletShape = new THREE.Shape();
+    palletShape.moveTo(-0.024, 0.0);
+    palletShape.lineTo(0.024, 0.0);
+    palletShape.lineTo(0.018, -0.105);
+    palletShape.lineTo(0.0, -0.132);
+    palletShape.lineTo(-0.018, -0.105);
+    palletShape.closePath();
+
+    const palletGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(palletShape, {
+        depth: 0.036,
+        bevelEnabled: true,
+        bevelThickness: 0.006,
+        bevelSize: 0.005,
+        bevelSegments: 1,
+      })
+    );
+    palletGeo.translate(0, 0, -0.018);
+    palletGeo.computeVertexNormals();
+    const pallet = new THREE.Mesh(palletGeo, this.materials.rubyJewel);
+    pallet.position.set(0, 0.016, 0.140);
+    this.pawlPivotGroup.add(pallet);
 
     this.root.add(this.pawlPivotGroup);
   }
@@ -757,8 +1243,43 @@ export class HorologicalWheel {
   }
 
   /**
-   * Updates wheel rotation, counter-rotating gear, pawl deflection, crown press,
-   * and winning sector elevation/emphasis. Returns true if any spring is still settling.
+   * Drives the living 4 Hz (28,800 vph) open-heart balance wheel, breathing Archimedes
+   * spiral hairspring, and damped 8-beat/sec Swiss escape wheel.
+   * Returns true when a fresh 8-beat/sec escapement tick occurred.
+   */
+  public updateMechanicalHeartbeat(
+    dt: number,
+    elapsedSec: number,
+    alive: boolean
+  ): boolean {
+    if (!alive || dt <= 0) return false;
+
+    const phase = elapsedSec * Math.PI * 2 * 4.0;
+    const osc = Math.sin(phase);
+    this.balanceWheelGroup.rotation.y = osc * 0.52;
+
+    if (this.hairspringMesh) {
+      const breathe = 1.0 + osc * 0.045;
+      this.hairspringMesh.scale.set(breathe, 1.0, breathe);
+    }
+
+    // 8 beats/sec synced to balance wheel zero-crossings
+    const beatFloat = elapsedSec * 8.0;
+    const beatIndex = Math.floor(beatFloat);
+    const frac = beatFloat - beatIndex;
+    const damped = 1 - Math.exp(-frac * 18) * Math.cos(frac * 14);
+    const stepRad = (Math.PI * 2) / 24;
+    this.escapeWheelGroup.rotation.y =
+      -(beatIndex + THREE.MathUtils.clamp(damped, 0, 1.06)) * stepRad;
+
+    const beatTriggered = beatIndex !== this.lastEscapeBeat;
+    this.lastEscapeBeat = beatIndex;
+    return beatTriggered;
+  }
+
+  /**
+   * Updates wheel rotation, counter-rotating gears, pawl deflection, torsion spring flex,
+   * crown press, and winning sector elevation/emphasis. Returns true if any spring is still settling.
    */
   public updateVisuals(
     dt: number,
@@ -768,15 +1289,22 @@ export class HorologicalWheel {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     this.wheelGroup.rotation.y = wheelAngle;
     this.gearGroup.rotation.y = -0.35 * wheelAngle;
+    this.intermediateGearGroup.rotation.y = 0.92 * wheelAngle;
     this.pawlPivotGroup.rotation.y = pawlAngleRad;
 
-    // Crown tap spring bounce (-0.04 Y depression)
+    if (this.pawlTorsionSpring) {
+      this.pawlTorsionSpring.rotation.y = pawlAngleRad * 0.55;
+      const flex = 1 + Math.abs(pawlAngleRad) * 0.22;
+      this.pawlTorsionSpring.scale.set(flex, 1, flex);
+    }
+
+    // Crown tap spring bounce (-0.036 Y max depression clears balance wheel & hairspring)
     const kCrown = 220;
     const dCrown = 22;
     const accel = -kCrown * this.crownPressOffset - dCrown * this.crownPressVel;
     this.crownPressVel += accel * safeDt;
     this.crownPressOffset += this.crownPressVel * safeDt;
-    this.crownPressOffset = THREE.MathUtils.clamp(this.crownPressOffset, -0.055, 0.012);
+    this.crownPressOffset = THREE.MathUtils.clamp(this.crownPressOffset, -0.036, 0.010);
     this.crownGroup.position.y = this.crownPressOffset;
 
     let animating =
