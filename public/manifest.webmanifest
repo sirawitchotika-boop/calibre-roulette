@@ -1,0 +1,19 @@
+{
+  "name": "CALIBRE III — Horological Roulette",
+  "short_name": "CALIBRE III",
+  "description": "Precision 3D Swiss Haute Horlogerie Roulette Instrument",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060709",
+  "theme_color": "#060709",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
