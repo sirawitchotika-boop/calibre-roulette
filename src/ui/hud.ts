@@ -1,3 +1,4 @@
+import { type MacroTarget } from '../engine/camera.ts';
 import { type AppState, type SpinMode } from '../types.ts';
 
 export interface HudCallbacks {
@@ -7,6 +8,7 @@ export interface HudCallbacks {
   onToggleAudio: () => void;
   onToggleSpeed: () => void;
   onSpinClick: () => void;
+  onFocusMacro: (target: MacroTarget) => void;
 }
 
 const ICON_HISTORY = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
@@ -19,12 +21,18 @@ export class CalibreHud {
   private readonly countDot: HTMLSpanElement;
   private readonly camBtn: HTMLButtonElement;
   private readonly audioBtn: HTMLButtonElement;
+  private readonly macroBar: HTMLDivElement;
+  private readonly macroCoreBtn: HTMLButtonElement;
+  private readonly macroPawlBtn: HTMLButtonElement;
+  private readonly macroResetBtn: HTMLButtonElement;
   private readonly resultKicker: HTMLSpanElement;
   private readonly resultDot: HTMLSpanElement;
   private readonly resultLabel: HTMLSpanElement;
   private readonly speedBtn: HTMLButtonElement;
   private readonly spinBtn: HTMLButtonElement;
   private readonly hintLine: HTMLDivElement;
+  private lastMacroVisible = false;
+  private lastMacroPreset: Exclude<MacroTarget, 'reset'> | null = null;
 
   constructor(container: HTMLElement, callbacks: HudCallbacks) {
     this.root = container;
@@ -73,6 +81,39 @@ export class CalibreHud {
     actions.append(historyBtn, editBtn, this.camBtn, this.audioBtn);
     top.append(brand, actions);
 
+    // ── Macro Quick-Focus Pill Bar (hidden at 1.0x, appears when zoom > 1.2) ──
+    this.macroBar = document.createElement('div');
+    this.macroBar.className = 'macro-bar';
+    this.macroBar.setAttribute('role', 'toolbar');
+    this.macroBar.setAttribute('aria-label', 'Macro focus presets');
+
+    this.macroCoreBtn = document.createElement('button');
+    this.macroCoreBtn.type = 'button';
+    this.macroCoreBtn.className = 'macro-pill';
+    this.macroCoreBtn.textContent = 'CORE';
+    this.macroCoreBtn.setAttribute('aria-label', 'Focus open-heart calibre');
+    this.macroCoreBtn.addEventListener('click', () => callbacks.onFocusMacro('core'));
+
+    this.macroPawlBtn = document.createElement('button');
+    this.macroPawlBtn.type = 'button';
+    this.macroPawlBtn.className = 'macro-pill';
+    this.macroPawlBtn.textContent = 'PAWL';
+    this.macroPawlBtn.setAttribute('aria-label', 'Focus 12 o clock escapement');
+    this.macroPawlBtn.addEventListener('click', () => callbacks.onFocusMacro('pawl'));
+
+    const sep = document.createElement('span');
+    sep.className = 'macro-sep';
+    sep.setAttribute('aria-hidden', 'true');
+
+    this.macroResetBtn = document.createElement('button');
+    this.macroResetBtn.type = 'button';
+    this.macroResetBtn.className = 'macro-pill';
+    this.macroResetBtn.textContent = '1x';
+    this.macroResetBtn.setAttribute('aria-label', 'Reset zoom to full view');
+    this.macroResetBtn.addEventListener('click', () => callbacks.onFocusMacro('reset'));
+
+    this.macroBar.append(this.macroCoreBtn, this.macroPawlBtn, sep, this.macroResetBtn);
+
     // ── Bottom Tactile Dock ──
     const bottom = document.createElement('footer');
     bottom.className = 'hud-bottom';
@@ -120,7 +161,24 @@ export class CalibreHud {
 
     bottom.append(dock, this.hintLine);
 
-    this.root.append(top, bottom);
+    this.root.append(top, this.macroBar, bottom);
+  }
+
+  public setMacroState(
+    zoomFactor: number,
+    activePreset: Exclude<MacroTarget, 'reset'> | null
+  ): void {
+    const visible = zoomFactor > 1.2;
+    if (visible !== this.lastMacroVisible) {
+      this.lastMacroVisible = visible;
+      this.macroBar.classList.toggle('is-visible', visible);
+      this.root.classList.toggle('is-macro-active', visible);
+    }
+    if (activePreset !== this.lastMacroPreset) {
+      this.lastMacroPreset = activePreset;
+      this.macroCoreBtn.classList.toggle('is-active', activePreset === 'core');
+      this.macroPawlBtn.classList.toggle('is-active', activePreset === 'pawl');
+    }
   }
 
   public update(state: AppState, spinning: boolean): void {

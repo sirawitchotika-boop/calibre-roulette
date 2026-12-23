@@ -1,18 +1,31 @@
 import * as THREE from 'three';
 import { type CameraMode, WHEEL_DIMENSIONS } from '../types.ts';
 
+export type MacroTarget = 'core' | 'pawl' | 'reset';
+
 const ELEVATION_3D = THREE.MathUtils.degToRad(34);
+const ELEVATION_MACRO_3D = THREE.MathUtils.degToRad(42);
 const ELEVATION_TOP = THREE.MathUtils.degToRad(84);
 const FOV_DEG = 34;
 const HUD_TOP_PX = 56;
 const HUD_BOTTOM_PX = 116;
 const MAX_PARALLAX_UNITS = 0.28;
 
+const MIN_ZOOM = 1.0;
+const MAX_ZOOM = 3.6;
+const MACRO_ACTIVE_THRESHOLD = 1.15;
+const MIN_CAMERA_DISTANCE = 3.1;
+const PAN_MAX_RADIUS = 2.45;
+
 export class HorologicalCamera {
   public readonly camera: THREE.PerspectiveCamera;
   private mode: CameraMode = '3d';
   private viewportW = 390;
   private viewportH = 844;
+
+  private baseDistance = 12;
+  private baseTargetY = 0;
+  private baseTargetZ = -0.06;
 
   private currentElevation = ELEVATION_3D;
   private targetElevation = ELEVATION_3D;
@@ -22,6 +35,14 @@ export class HorologicalCamera {
   private targetTargetY = 0;
   private currentTargetZ = -0.06;
   private targetTargetZ = -0.06;
+
+  private currentZoom = 1.0;
+  private targetZoom = 1.0;
+  private currentPanX = 0;
+  private currentPanZ = 0;
+  private targetPanX = 0;
+  private targetPanZ = 0;
+  private activeMacroPreset: Exclude<MacroTarget, 'reset'> | null = null;
 
   private parallaxTargetX = 0;
   private parallaxTargetY = 0;
@@ -62,8 +83,91 @@ export class HorologicalCamera {
 
   public setMode(mode: CameraMode, instant = false): void {
     this.mode = mode;
-    this.targetElevation = mode === '3d' ? ELEVATION_3D : ELEVATION_TOP;
     this.recomputeFraming(instant);
+  }
+
+  public getZoomFactor(): number {
+    return this.currentZoom;
+  }
+
+  public getTargetZoomFactor(): number {
+    return this.targetZoom;
+  }
+
+  public getActiveMacroPreset(): Exclude<MacroTarget, 'reset'> | null {
+    return this.activeMacroPreset;
+  }
+
+  public isMacroActive(): boolean {
+    return this.currentZoom > MACRO_ACTIVE_THRESHOLD || this.targetZoom > MACRO_ACTIVE_THRESHOLD;
+  }
+
+  public getTargetWorldPosition(out = new THREE.Vector3()): THREE.Vector3 {
+    return out.set(
+      this.currentPanX,
+      this.currentTargetY,
+      this.currentTargetZ + this.currentPanZ
+    );
+  }
+
+  public setZoom(z: number, instant = false): void {
+    const clamped = THREE.MathUtils.clamp(z, MIN_ZOOM, MAX_ZOOM);
+    this.targetZoom = clamped;
+    if (clamped <= 1.04) {
+      this.targetPanX = 0;
+      this.targetPanZ = 0;
+      this.activeMacroPreset = null;
+    } else if (this.activeMacroPreset && Math.abs(clamped - this.currentZoom) > 0.04) {
+      this.activeMacroPreset = null;
+    }
+    this.applyZoomDerivedTargets(instant);
+  }
+
+  public nudgeZoom(scaleFactor: number): void {
+    if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) return;
+    this.setZoom(this.targetZoom * scaleFactor);
+  }
+
+  public panByScreenDelta(dx: number, dy: number): void {
+    if (this.targetZoom <= 1.04) return;
+    const vFov = THREE.MathUtils.degToRad(FOV_DEG);
+    const worldPerPx = (2 * this.currentDistance * Math.tan(vFov * 0.5)) / this.viewportH;
+    const elevScale = Math.max(Math.sin(this.currentElevation), 0.36);
+
+    let nextX = this.targetPanX - dx * worldPerPx;
+    let nextZ = this.targetPanZ - (dy * worldPerPx) / elevScale;
+
+    const r = Math.hypot(nextX, nextZ);
+    if (r > PAN_MAX_RADIUS) {
+      const s = PAN_MAX_RADIUS / r;
+      nextX *= s;
+      nextZ *= s;
+    }
+
+    this.targetPanX = nextX;
+    this.targetPanZ = nextZ;
+    this.activeMacroPreset = null;
+  }
+
+  public focusMacro(target: MacroTarget, instant = false): void {
+    if (target === 'reset') {
+      this.targetZoom = 1.0;
+      this.targetPanX = 0;
+      this.targetPanZ = 0;
+      this.activeMacroPreset = null;
+    } else if (target === 'core') {
+      this.targetZoom = 2.9;
+      this.targetPanX = 0;
+      this.targetPanZ = 0;
+      this.activeMacroPreset = 'core';
+    } else {
+      // Frame the sculpted 12 o'clock ruby-pallet escapement & rim pins cleanly
+      this.targetZoom = 2.75;
+      this.targetPanX = 0;
+      this.targetPanZ = -2.2;
+      this.activeMacroPreset = 'pawl';
+    }
+    this.applyZoomDerivedTargets(instant);
   }
 
   public enableGyroParallax(): void {
@@ -127,12 +231,32 @@ export class HorologicalCamera {
     const halfVisibleWorldH = dist * tanHalfVFov;
     const worldShiftUp = (ndcShiftPx / (this.viewportH / 2)) * halfVisibleWorldH;
 
-    this.targetDistance = dist;
+    this.baseDistance = dist;
     // Slight negative Z bias keeps 12 o'clock escapement pawl prominent & unobstructed
-    this.targetTargetZ = (this.mode === '3d' ? -0.10 : -0.02) + worldShiftUp * Math.sin(elev);
-    this.targetTargetY = -worldShiftUp * Math.cos(elev);
+    this.baseTargetZ = (this.mode === '3d' ? -0.10 : -0.02) + worldShiftUp * Math.sin(elev);
+    this.baseTargetY = -worldShiftUp * Math.cos(elev);
+
+    this.applyZoomDerivedTargets(instant);
+  }
+
+  private applyZoomDerivedTargets(instant: boolean): void {
+    const zoomT = THREE.MathUtils.clamp((this.targetZoom - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM), 0, 1);
+    const centerBlend = THREE.MathUtils.clamp((this.targetZoom - 1.0) / 0.85, 0, 1);
+
+    this.targetDistance = Math.max(MIN_CAMERA_DISTANCE, this.baseDistance / this.targetZoom);
+    this.targetElevation =
+      this.mode === '3d'
+        ? THREE.MathUtils.lerp(ELEVATION_3D, ELEVATION_MACRO_3D, zoomT)
+        : ELEVATION_TOP;
+
+    // Fade out the HUD cavity offset in macro view so core/pawl presets center optically
+    this.targetTargetY = THREE.MathUtils.lerp(this.baseTargetY, 0.04, centerBlend);
+    this.targetTargetZ = THREE.MathUtils.lerp(this.baseTargetZ, 0.0, centerBlend);
 
     if (instant) {
+      this.currentZoom = this.targetZoom;
+      this.currentPanX = this.targetPanX;
+      this.currentPanZ = this.targetPanZ;
       this.currentElevation = this.targetElevation;
       this.currentDistance = this.targetDistance;
       this.currentTargetY = this.targetTargetY;
@@ -142,14 +266,19 @@ export class HorologicalCamera {
   }
 
   /**
-   * Returns true while camera or parallax is still visibly moving.
+   * Returns true while camera, zoom, pan, or parallax is still visibly moving.
    */
   public update(dt: number): boolean {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     // Critically damped exponential smoothing
     const kCam = 1 - Math.exp(-7.2 * safeDt);
+    const kZoom = 1 - Math.exp(-10.5 * safeDt);
+    const kPan = 1 - Math.exp(-11.5 * safeDt);
     const kParallax = 1 - Math.exp(-5.0 * safeDt);
 
+    const dZoom = this.targetZoom - this.currentZoom;
+    const dPanX = this.targetPanX - this.currentPanX;
+    const dPanZ = this.targetPanZ - this.currentPanZ;
     const dElev = this.targetElevation - this.currentElevation;
     const dDist = this.targetDistance - this.currentDistance;
     const dTy = this.targetTargetY - this.currentTargetY;
@@ -157,6 +286,9 @@ export class HorologicalCamera {
     const dPx = this.parallaxTargetX - this.parallaxX;
     const dPy = this.parallaxTargetY - this.parallaxY;
 
+    this.currentZoom += dZoom * kZoom;
+    this.currentPanX += dPanX * kPan;
+    this.currentPanZ += dPanZ * kPan;
     this.currentElevation += dElev * kCam;
     this.currentDistance += dDist * kCam;
     this.currentTargetY += dTy * kCam;
@@ -167,6 +299,9 @@ export class HorologicalCamera {
     this.applyTransform();
 
     return (
+      Math.abs(dZoom) > 0.001 ||
+      Math.abs(dPanX) > 0.001 ||
+      Math.abs(dPanZ) > 0.001 ||
       Math.abs(dElev) > 0.0004 ||
       Math.abs(dDist) > 0.003 ||
       Math.abs(dTy) > 0.001 ||
@@ -180,12 +315,21 @@ export class HorologicalCamera {
     const cosE = Math.cos(this.currentElevation);
     const sinE = Math.sin(this.currentElevation);
 
-    const camX = this.parallaxX;
-    const camY = this.currentTargetY + this.currentDistance * sinE + this.parallaxY * cosE;
-    const camZ = this.currentTargetZ + this.currentDistance * cosE - this.parallaxY * sinE;
+    // Proportionally damp gyro parallax as zoom increases so macro framing stays rock-steady
+    const parallaxScale = 1 / (this.currentZoom * this.currentZoom);
+    const px = this.parallaxX * parallaxScale;
+    const py = this.parallaxY * parallaxScale;
+
+    const targetX = this.currentPanX;
+    const targetY = this.currentTargetY;
+    const targetZ = this.currentTargetZ + this.currentPanZ;
+
+    const camX = targetX + px;
+    const camY = targetY + this.currentDistance * sinE + py * cosE;
+    const camZ = targetZ + this.currentDistance * cosE - py * sinE;
 
     this.camera.position.set(camX, camY, camZ);
-    this.camera.lookAt(0, this.currentTargetY, this.currentTargetZ);
+    this.camera.lookAt(targetX, targetY, targetZ);
   }
 
   public projectToScreen(worldPoint: THREE.Vector3): { x: number; y: number } {

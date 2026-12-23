@@ -76,6 +76,85 @@ body {
   padding: env(safe-area-inset-top, 0px) 16px 0;
   height: calc(48px + env(safe-area-inset-top, 0px));
   background: linear-gradient(180deg, rgba(6, 7, 9, 0.72) 0%, rgba(6, 7, 9, 0) 100%);
+  transition: opacity 220ms ease;
+}
+
+#hud-root.is-macro-active .hud-top,
+#hud-root.is-macro-active .hud-bottom {
+  opacity: 0.38;
+}
+
+#hud-root.is-macro-active .hud-top:hover,
+#hud-root.is-macro-active .hud-top:focus-within,
+#hud-root.is-macro-active .hud-top:active,
+#hud-root.is-macro-active .hud-bottom:hover,
+#hud-root.is-macro-active .hud-bottom:focus-within,
+#hud-root.is-macro-active .hud-bottom:active {
+  opacity: 1;
+}
+
+/* ── Macro Quick-Focus Pill Bar (only visible when zoom > 1.2) ── */
+.macro-bar {
+  position: fixed;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translate(-50%, -6px);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 99px;
+  border: 1px solid rgba(201, 168, 106, 0.28);
+  background: rgba(10, 12, 16, 0.76);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+  z-index: 15;
+}
+
+.macro-bar.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.macro-pill {
+  height: 28px;
+  min-width: 48px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 99px;
+  background: transparent;
+  color: rgba(245, 232, 206, 0.72);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.macro-pill:hover {
+  color: var(--ivory);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.macro-pill:active {
+  background: rgba(201, 168, 106, 0.18);
+}
+
+.macro-pill.is-active {
+  color: var(--gold-bright);
+  background: rgba(201, 168, 106, 0.16);
+}
+
+.macro-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .brand-mark {
@@ -168,6 +247,7 @@ body {
   align-items: center;
   padding: 0 14px max(18px, env(safe-area-inset-bottom, 0px));
   gap: 8px;
+  transition: opacity 220ms ease;
 }
 
 .dock {

@@ -127,6 +127,13 @@ function bootstrap(): void {
       hud.update(store.getState(), physics.spinning);
     },
     onSpinClick: triggerSpin,
+    onFocusMacro: (target) => {
+      foley.unlock();
+      cameraRig.enableGyroParallax();
+      cameraRig.focusMacro(target);
+      hud.setMacroState(cameraRig.getZoomFactor(), cameraRig.getActiveMacroPreset());
+      wake(36);
+    },
   });
   hud.update(initialState, false);
 
@@ -150,6 +157,9 @@ function bootstrap(): void {
       foley.unlock();
       cameraRig.enableGyroParallax();
       wake(8);
+    },
+    onZoomChange: () => {
+      wake(24);
     },
     onCrownTap: triggerSpin,
     onSpaceSpin: triggerSpin,
@@ -192,6 +202,7 @@ function bootstrap(): void {
     const physicsActive = physics.step(dt);
     foley.updateBearingWhir(Math.abs(physics.omega), physics.spinning);
     const camActive = cameraRig.update(dt);
+    hud.setMacroState(cameraRig.getZoomFactor(), cameraRig.getActiveMacroPreset());
     const wheelActive = wheel.updateVisuals(dt, physics.angle, physics.pawlAngle);
     const winWorld =
       winnerIndex !== null ? wheel.getWinnerWorldAngle(winnerIndex, physics.angle) : null;
