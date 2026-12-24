@@ -1,7 +1,7 @@
 :root {
-  --bg-void: #060709;
-  --surface-glass: rgba(12, 14, 19, 0.72);
-  --surface-sheet: rgba(14, 17, 23, 0.92);
+  --bg-void: #101216;
+  --surface-glass: rgba(20, 23, 29, 0.78);
+  --surface-sheet: rgba(22, 25, 32, 0.94);
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(201, 168, 106, 0.42);
   --gold: #c9a86a;
@@ -75,13 +75,13 @@ body {
   justify-content: space-between;
   padding: env(safe-area-inset-top, 0px) 16px 0;
   height: calc(48px + env(safe-area-inset-top, 0px));
-  background: linear-gradient(180deg, rgba(6, 7, 9, 0.72) 0%, rgba(6, 7, 9, 0) 100%);
+  background: linear-gradient(180deg, rgba(16, 18, 22, 0.72) 0%, rgba(16, 18, 22, 0) 100%);
   transition: opacity 220ms ease;
 }
 
 #hud-root.is-macro-active .hud-top,
 #hud-root.is-macro-active .hud-bottom {
-  opacity: 0.38;
+  opacity: 0.6;
 }
 
 #hud-root.is-macro-active .hud-top:hover,

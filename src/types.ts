@@ -46,8 +46,8 @@ export interface PinDefinition {
 }
 
 export const PALETTE = {
-  voidBackdrop: '#060709',
-  slatePlinth: '#0C0E13',
+  voidBackdrop: '#101216',
+  slatePlinth: '#1B1E24',
   brushedTitanium: '#232730',
   obsidianRehaut: '#12151B',
   champagneGold: '#C9A86A',
@@ -56,18 +56,18 @@ export const PALETTE = {
   rubyEmissive: '#2A0209',
   bluedSteel: '#1B3B73',
   ivoryText: '#F5E8CE',
-  studioVoid: '#030406',
+  studioVoid: '#2C3038',
 } as const;
 
 export const ENAMEL_PALETTE: readonly string[] = [
-  '#560711', // Deep Oxblood Enamel
-  '#071D42', // Royal Midnight Prussian
-  '#063321', // Deep British Racing Emerald
-  '#2E0B38', // Imperial Aubergine
-  '#3B1D0A', // Roasted Espresso Bronze
-  '#082E38', // Abyssal Petrol
-  '#4A0922', // Grand Feu Burgundy
-  '#171B24', // Obsidian Anthracite
+  '#6E1D24', // Oxblood Enamel
+  '#163252', // Midnight Prussian
+  '#154534', // British Racing Emerald
+  '#3E2045', // Smoked Aubergine
+  '#4C321E', // Deep Espresso Bronze
+  '#1B434B', // Slate Petrol
+  '#591B33', // Burgundy Plum
+  '#262A33', // Charcoal Anthracite
 ] as const;
 
 export const WHEEL_DIMENSIONS = {

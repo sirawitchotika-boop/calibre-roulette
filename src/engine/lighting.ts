@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { WHEEL_DIMENSIONS } from '../types.ts';
+import { PALETTE, WHEEL_DIMENSIONS } from '../types.ts';
 
 export interface StudioLightingRig {
   envMap: THREE.Texture;
+  hemiLight: THREE.HemisphereLight;
   keyLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
   winnerSpot: THREE.SpotLight;
@@ -60,9 +61,9 @@ export function createStudioLighting(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer
 ): StudioLightingRig {
-  // BOUTIQUE Darkroom negative-fill light-box rendered into PMREM (no RoomEnvironment)
+  // Natural daylight watch boutique PMREM light-box (no RoomEnvironment)
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color('#020305');
+  envScene.background = new THREE.Color(PALETTE.studioVoid);
 
   const disposableGeos: THREE.BufferGeometry[] = [];
   const disposableMats: THREE.Material[] = [];
@@ -81,99 +82,96 @@ export function createStudioLighting(
     return t;
   };
 
-  // Dark enclosing studio void for deep dark-to-bright specular contrast
+  // Warm neutral gallery room bounce so brushed metals and enamel read naturally
   const roomGeo = track(new THREE.BoxGeometry(28, 22, 28));
   const roomMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#020305'),
+      color: new THREE.Color(PALETTE.studioVoid),
       side: THREE.BackSide,
     })
   );
   envScene.add(new THREE.Mesh(roomGeo, roomMat));
 
   // Shared feathered Gaussian softbox falloff textures
-  const softboxBroadTex = trackTex(makeGaussianSoftboxTexture(128, 2.8));
-  const softboxSlimTex = trackTex(makeGaussianSoftboxTexture(128, 3.6));
+  const softboxOverheadTex = trackTex(makeGaussianSoftboxTexture(128, 2.3));
+  const softboxBroadTex = trackTex(makeGaussianSoftboxTexture(128, 2.6));
+  const softboxSlimTex = trackTex(makeGaussianSoftboxTexture(128, 3.4));
 
-  // Zenith Dark Negative-Fill plane directly overhead so flat enamel reflects deep contrast
-  const zenithGeo = track(new THREE.PlaneGeometry(24, 24));
+  // Balanced overhead daylight softbox: makes flat gold pawl & rhodium gears gleam in TOP view
+  // while the controlled enamel clearcoat (0.32 / 0.22) keeps red/blue/green sectors deeply saturated.
+  const zenithGeo = track(new THREE.PlaneGeometry(16, 12));
   const zenithMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#030407'),
+      color: makeEmissiveColor('#FFF8EE', 1.05),
+      map: softboxOverheadTex,
       side: THREE.DoubleSide,
     })
   );
   const zenith = new THREE.Mesh(zenithGeo, zenithMat);
-  zenith.position.set(0, 8.5, 0);
+  zenith.position.set(0, 9.0, 0.2);
   zenith.lookAt(0, 0, 0);
   envScene.add(zenith);
 
-  // Off-axis raking Cool Architectural Studio Window (left-back, low-to-mid elevation)
-  const coolWindowGeo = track(new THREE.PlaneGeometry(11.5, 4.8));
+  // Off-axis raking Cool Architectural Window (left-back)
+  const coolWindowGeo = track(new THREE.PlaneGeometry(12.0, 5.4));
   const coolWindowMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: makeEmissiveColor('#D6E5FF', 2.9),
+      color: makeEmissiveColor('#DCE8FF', 2.8),
       map: softboxBroadTex,
       side: THREE.DoubleSide,
     })
   );
   const coolWindow = new THREE.Mesh(coolWindowGeo, coolWindowMat);
-  coolWindow.position.set(-9.6, 3.4, -5.4);
+  coolWindow.position.set(-9.6, 3.6, -5.4);
   coolWindow.lookAt(0, 0, 0);
   envScene.add(coolWindow);
 
-  // Off-axis raking Warm Champagne Fill (right side, low-to-mid elevation)
-  const warmFillGeo = track(new THREE.PlaneGeometry(10.5, 4.4));
+  // Off-axis raking Warm Champagne Bounce Fill (right side)
+  const warmFillGeo = track(new THREE.PlaneGeometry(11.0, 5.0));
   const warmFillMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: makeEmissiveColor('#FFE7C4', 2.2),
+      color: makeEmissiveColor('#FFEAD0', 2.3),
       map: softboxBroadTex,
       side: THREE.DoubleSide,
     })
   );
   const warmFill = new THREE.Mesh(warmFillGeo, warmFillMat);
-  warmFill.position.set(9.8, 3.1, 2.6);
+  warmFill.position.set(9.8, 3.3, 2.8);
   warmFill.lookAt(0, 0, 0);
   envScene.add(warmFill);
 
-  // Low narrow grazing rim accent so vertical coin-edge knurling gleams without washing dial top
-  const lowRimGeo = track(new THREE.PlaneGeometry(13.0, 2.4));
+  // Low narrow grazing rim accent so vertical coin-edge knurling gleams cleanly
+  const lowRimGeo = track(new THREE.PlaneGeometry(13.5, 2.6));
   const lowRimMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: makeEmissiveColor('#CAD8F2', 1.15),
+      color: makeEmissiveColor('#D6E2F5', 1.35),
       map: softboxSlimTex,
       side: THREE.DoubleSide,
     })
   );
   const lowRim = new THREE.Mesh(lowRimGeo, lowRimMat);
-  lowRim.position.set(0.0, 1.1, 10.6);
+  lowRim.position.set(0.0, 1.3, 10.6);
   lowRim.lookAt(0, 0, 0);
   envScene.add(lowRim);
 
-  // Flanking hard black negative-fill flags for crisp chamfer contrast on polished gold & rhodium
+  // Single compact matte negative-fill flag to carve luxury contrast on polished gold & rhodium
   const flagMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#000000'),
+      color: new THREE.Color('#050608'),
       side: THREE.DoubleSide,
     })
   );
-  const flagGeo1 = track(new THREE.PlaneGeometry(5.5, 4.2));
-  const flag1 = new THREE.Mesh(flagGeo1, flagMat);
-  flag1.position.set(4.6, 5.2, -3.4);
-  flag1.lookAt(0, 0, 0);
-  envScene.add(flag1);
-
-  const flagGeo2 = track(new THREE.PlaneGeometry(5.0, 4.0));
-  const flag2 = new THREE.Mesh(flagGeo2, flagMat);
-  flag2.position.set(-5.2, 4.8, 4.2);
-  flag2.lookAt(0, 0, 0);
-  envScene.add(flag2);
+  const flagGeo = track(new THREE.PlaneGeometry(4.2, 3.2));
+  const flag = new THREE.Mesh(flagGeo, flagMat);
+  flag.position.set(5.4, 5.4, -3.6);
+  flag.lookAt(0, 0, 0);
+  envScene.add(flag);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  const envRT = pmrem.fromScene(envScene, 0.012);
+  const envRT = pmrem.fromScene(envScene, 0.016);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 1.0;
+  scene.environmentIntensity = 1.05;
 
   // Clean up temporary studio scene assets right after baking PMREM
   pmrem.dispose();
@@ -181,16 +179,20 @@ export function createStudioLighting(
   for (const m of disposableMats) m.dispose();
   for (const t of disposableTexs) t.dispose();
 
-  // Disciplined live lights — strictly raking, never flat overhead
-  const keyLight = new THREE.DirectionalLight('#FFF5E8', 0.95);
-  keyLight.position.set(6.5, 7.5, 4.0);
+  // Gentle sky/ground bounce fills crevices naturally with zero mobile GPU cost
+  const hemiLight = new THREE.HemisphereLight('#F2F6FF', '#4A433A', 0.42);
+  scene.add(hemiLight);
+
+  // Balanced boutique directional lights — soft raking relief without harsh glare
+  const keyLight = new THREE.DirectionalLight('#FFF7EC', 1.55);
+  keyLight.position.set(6.0, 8.0, 4.2);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#A9C7FF', 0.55);
+  const rimLight = new THREE.DirectionalLight('#B8D2FF', 0.7);
   rimLight.position.set(-6.5, 5.2, -7.0);
   scene.add(rimLight);
 
-  // Winner accent spotlight (0 idle/spinning -> max 1.05 focused on winning sector arc)
+  // Winner accent spotlight (0 idle/spinning -> max 1.35 focused on winning sector arc)
   const winnerSpotTarget = new THREE.Object3D();
   winnerSpotTarget.position.set(0, 0.06, -WHEEL_DIMENSIONS.labelArcRadius);
   scene.add(winnerSpotTarget);
@@ -200,8 +202,8 @@ export function createStudioLighting(
   winnerSpot.target = winnerSpotTarget;
   scene.add(winnerSpot);
 
-  // Side-raking macro inspection PointLight (0 at 1.0x -> 0.42 at 3.0x+, never head-on)
-  const macroLight = new THREE.PointLight('#FFF1DC', 0, 6.0, 2);
+  // Side-raking macro inspection PointLight (0 at 1.0x -> 0.45 at 3.0x+, never head-on)
+  const macroLight = new THREE.PointLight('#FFF2DF', 0, 6.0, 2);
   macroLight.position.set(1.8, 0.95, -1.1);
   scene.add(macroLight);
 
@@ -210,13 +212,14 @@ export function createStudioLighting(
 
   return {
     envMap: envRT.texture,
+    hemiLight,
     keyLight,
     rimLight,
     winnerSpot,
     winnerSpotTarget,
     macroLight,
     updateWinnerLight(dt: number, active: boolean, winnerWorldAngle: number | null): void {
-      const targetIntensity = active ? 1.05 : 0;
+      const targetIntensity = active ? 1.35 : 0;
       const lambda = active ? 4.5 : 8.5;
       const k = 1 - Math.exp(-lambda * Math.min(dt, 0.05));
       currentSpotIntensity += (targetIntensity - currentSpotIntensity) * k;
@@ -231,7 +234,7 @@ export function createStudioLighting(
     },
     updateMacroLight(dt: number, zoomFactor: number, targetWorld: THREE.Vector3): void {
       const zoomT = THREE.MathUtils.clamp((zoomFactor - 1.0) / 2.0, 0, 1);
-      const targetIntensity = zoomT * 0.42;
+      const targetIntensity = zoomT * 0.45;
       const k = 1 - Math.exp(-8.0 * Math.min(Math.max(dt, 0.001), 0.05));
       currentMacroIntensity += (targetIntensity - currentMacroIntensity) * k;
       macroLight.intensity = currentMacroIntensity < 0.006 ? 0 : currentMacroIntensity;
@@ -245,7 +248,7 @@ export function createStudioLighting(
     dispose(): void {
       scene.environment = null;
       envRT.dispose();
-      scene.remove(keyLight, rimLight, winnerSpot, winnerSpotTarget, macroLight);
+      scene.remove(hemiLight, keyLight, rimLight, winnerSpot, winnerSpotTarget, macroLight);
     },
   };
 }

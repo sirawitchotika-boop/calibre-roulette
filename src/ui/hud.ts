@@ -32,6 +32,7 @@ export class CalibreHud {
   private readonly spinBtn: HTMLButtonElement;
   private readonly hintLine: HTMLDivElement;
   private lastMacroVisible = false;
+  private lastHudDimmed = false;
   private lastMacroPreset: Exclude<MacroTarget, 'reset'> | null = null;
 
   constructor(container: HTMLElement, callbacks: HudCallbacks) {
@@ -169,11 +170,15 @@ export class CalibreHud {
     activePreset: Exclude<MacroTarget, 'reset'> | null,
     orbitYaw = 0
   ): void {
-    const visible = zoomFactor > 1.2 || Math.abs(orbitYaw) > 0.15;
-    if (visible !== this.lastMacroVisible) {
-      this.lastMacroVisible = visible;
-      this.macroBar.classList.toggle('is-visible', visible);
-      this.root.classList.toggle('is-macro-active', visible);
+    const barVisible = zoomFactor > 1.2 || Math.abs(orbitYaw) > 0.15;
+    if (barVisible !== this.lastMacroVisible) {
+      this.lastMacroVisible = barVisible;
+      this.macroBar.classList.toggle('is-visible', barVisible);
+    }
+    const hudDimmed = zoomFactor > 1.2;
+    if (hudDimmed !== this.lastHudDimmed) {
+      this.lastHudDimmed = hudDimmed;
+      this.root.classList.toggle('is-macro-active', hudDimmed);
     }
     if (activePreset !== this.lastMacroPreset) {
       this.lastMacroPreset = activePreset;

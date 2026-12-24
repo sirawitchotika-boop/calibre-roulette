@@ -35,8 +35,8 @@ Use deep, light-absorbing enamel shades so gold/champagne numerals pop sharply w
 8. **Charcoal Anthracite:** `#262A33`
 
 **Sector Material Spec (`MeshPhysicalMaterial`):**
-- `metalness: 0.12`, `roughness: 0.34` (modulated by procedural Guilloche roughness map between `0.24` and `0.48`)
-- `clearcoat: 0.65`, `clearcoatRoughness: 0.16` (controlled lacquer sheen — NOT a blurry mirror)
+- `metalness: 0.14`, `roughness: 1.0` (modulated by procedural Guilloche roughness map between `0.16` and `0.32`)
+- `clearcoat: 0.32`, `clearcoatRoughness: 0.22` (controlled lacquer sheen — NOT a blurry mirror)
 - Procedural **512px/1024px Guilloche Engine-Turned Normal + Roughness + Crevice AO map**: concentric sunburst waves + subtle darkening (`AO`) along the outer rim edge and divider seams so every sector looks recessed into metal walls.
 
 ---
@@ -46,28 +46,31 @@ Use deep, light-absorbing enamel shades so gold/champagne numerals pop sharply w
 ### 3.1 Renderer (`renderer.ts`)
 - WebGL2 context (`antialias: true`, `powerPreference: 'high-performance'`, `alpha: false`).
 - `renderer.toneMapping = THREE.AgXToneMapping`
-- `renderer.toneMappingExposure = 1.12`
+- `renderer.toneMappingExposure = 1.18`
 - `renderer.outputColorSpace = THREE.SRGBColorSpace`
 - `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))`
 - **Post-Processing (`EffectComposer` from `three/examples/jsm/postprocessing/`):**
   - `RenderPass`
-  - Selective `UnrealBloomPass` at half resolution: `threshold = 0.92`, `strength = 0.22`, `radius = 0.35` (ONLY brightest specular edges bloom; zero neon haze on text or enamel).
+  - Selective `UnrealBloomPass` at half resolution: `threshold = 0.94`, `strength = 0.16`, `radius = 0.30` (ONLY brightest specular edges bloom; zero neon haze on text or enamel).
   - Final lightweight custom `ShaderPass` for:
-    - Subtle radial vignette (`strength: 0.28`)
+    - Subtle radial vignette (`strength: 0.14`)
     - 1-bit blue-noise/hash dithering (`±1.5 / 255`) to completely eliminate dark OLED gradient banding.
   - `OutputPass` (for proper AgX output transform).
 
-### 3.2 Studio PMREM Lighting with Negative Fill (`lighting.ts`)
-**DO NOT use `RoomEnvironment`.** Build a custom studio `Scene` rendered via `PMREMGenerator.fromScene(envScene, 0.025)`:
-- **Dark studio box (`#030406`)** providing strong negative fill so brushed titanium and gold show high-contrast dark-to-bright transitions.
-- **Overhead Key Strip Softbox:** Long emissive plane (`width: 14, height: 2.2`) positioned at `(0, 9.5, -2.5)`, angled slightly toward the dial, color `#FFF6EA`, intensity `3.6`. Creates crisp moving highlight ribbons across metal chamfers without forming a round spotlight blob on the lower dial.
-- **Cool Architectural Rim Strip (Left-Back):** Plane at `(-8, 5, -5)`, color `#BBD4FF`, intensity `2.4`.
-- **Warm Gold Rim Accent (Right-Front):** Plane at `(8.5, 4.5, 4.5)`, color `#FFE1B8`, intensity `1.8`.
-- **2 Hard Black Negative-Fill Flags:** Matte black planes placed asymmetrically near `(4, 6, -1)` and `(-5, 5, 3)` to carve crisp dark reflections into polished gold surfaces.
-- **Live Scene Lights (Minimal & Disciplined):**
-  - `DirectionalLight` Key (`#FFF7EE`, intensity `1.4`, pos `(4, 11, 5)`) — gentle top-side rake to pop 3D bevels and coin-edge teeth. No flat frontal glare!
-  - `DirectionalLight` Cool Rim (`#A9C7FF`, intensity `0.65`, pos `(-6, 6, -7)`).
-  - `SpotLight` Winner Accent (`#FFE7B3`, intensity `0` while idle/spinning, smoothly animates to `2.2` focused cleanly on the winning sector arc after settle).
+### 3.2 Natural Daylight Watch Boutique PMREM Lighting (`lighting.ts`)
+**DO NOT use `RoomEnvironment`.** Build a custom studio `Scene` rendered via `PMREMGenerator.fromScene(envScene, 0.016)`:
+- **Warm-neutral gallery room (`#2C3038`)** providing soft ambient daylight bounce so brushed titanium, gold, pawl, and open-heart gears gleam cleanly while enamel stays richly saturated.
+- **Overhead Daylight Softbox:** Centered Gaussian-feathered plane (`16 x 12`) at `(0, 9.0, 0.2)`, color `#FFF8EE`, intensity `1.05`. Makes flat gold pawl and rhodium open-heart gears gleam in TOP view while controlled enamel clearcoat (`0.32 / 0.22`) keeps red/blue/green sectors richly saturated.
+- **Cool Architectural Window (Left-Back):** Plane (`12.0 x 5.4`) at `(-9.6, 3.6, -5.4)`, color `#DCE8FF`, intensity `2.8`.
+- **Warm Champagne Bounce Fill (Right):** Plane (`11.0 x 5.0`) at `(9.8, 3.3, 2.8)`, color `#FFEAD0`, intensity `2.3`.
+- **Low Grazing Rim Accent:** Plane (`13.5 x 2.6`) at `(0, 1.3, 10.6)`, color `#D6E2F5`, intensity `1.35` for crisp coin-edge knurling highlights.
+- **1 Compact Matte Black Negative-Fill Flag:** Plane (`4.2 x 3.2`, `#050608`) at `(5.4, 5.4, -3.6)` to keep luxury dark-to-bright contrast on polished gold and rhodium bevels.
+- **Live Scene Lights (Balanced & Mobile-Cheap):**
+  - `HemisphereLight` Sky/Ground Fill (sky `#F2F6FF`, ground `#4A433A`, intensity `0.42`) — lifts crevices naturally at zero GPU cost.
+  - `DirectionalLight` Key (`#FFF7EC`, intensity `1.55`, pos `(6.0, 8.0, 4.2)`).
+  - `DirectionalLight` Cool Rim (`#B8D2FF`, intensity `0.7`, pos `(-6.5, 5.2, -7.0)`).
+  - `SpotLight` Winner Accent (`#FFE7B3`, intensity `0` while idle/spinning, smoothly animates to `1.35` focused cleanly on the winning sector arc after settle).
+  - `PointLight` Macro Inspection (`#FFF2DF`, intensity `0` at `1.0x` to `0.45` at `3.0x+`, side-raking offset).
 
 ### 3.3 Camera & Mobile Auto-Framing (`camera.ts`)
 - `PerspectiveCamera` with `fov = 34` (telephoto compression eliminates cheap wide-angle distortion).

@@ -702,16 +702,16 @@ export function createHorologicalMaterials(): HorologicalMaterials {
     createEnamelMaterial(hex: string): THREE.MeshPhysicalMaterial {
       return new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(hex),
-        metalness: 0.22,
+        metalness: 0.14,
         roughness: 1.0, // roughnessMap encodes exact 0.16..0.32 range
         roughnessMap: guilloche.roughnessMap,
         normalMap: guilloche.normalMap,
         normalScale: new THREE.Vector2(0.20, 0.20),
         aoMap: guilloche.aoMap,
-        aoMapIntensity: 1.15,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.035,
-        envMapIntensity: 0.72,
+        aoMapIntensity: 0.62,
+        clearcoat: 0.32,
+        clearcoatRoughness: 0.22,
+        envMapIntensity: 0.68,
       });
     },
     dispose(): void {

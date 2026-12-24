@@ -10,7 +10,7 @@ import { AutoPerfScaler, type PerfSnapshot } from './perf.ts';
 const VIGNETTE_DITHER_SHADER = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignetteStrength: { value: 0.28 },
+    uVignetteStrength: { value: 0.14 },
     uDitherAmp: { value: 1.5 / 255.0 },
   },
   vertexShader: /* glsl */ `
@@ -71,7 +71,7 @@ export function createRenderPipeline(
   });
 
   renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 0.98;
+  renderer.toneMappingExposure = 1.18;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(new THREE.Color(PALETTE.voidBackdrop), 1);
 
@@ -103,7 +103,7 @@ export function createRenderPipeline(
   // Selective bloom at half resolution so only bright specular chamfers gleam
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, Math.floor(currentWidth / 2)), Math.max(1, Math.floor(currentHeight / 2))),
-    0.18,
+    0.16,
     0.30,
     0.94
   );

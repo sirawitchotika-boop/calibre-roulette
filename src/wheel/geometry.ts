@@ -1413,14 +1413,14 @@ export class HorologicalWheel {
     let animating =
       Math.abs(this.crownPressOffset) > 0.0005 || Math.abs(this.crownPressVel) > 0.005;
 
-    // Winning sector subtle elevation (+0.025 Y), boost capped at 1.04, non-winners dimmed to 0.74
+    // Winning sector subtle elevation (+0.025 Y), gentle boost (1.05), non-winners softened to 0.88 (labels >= 0.92)
     const hasWinner = this.winnerIndex !== null;
     const kSpring = 1 - Math.exp(-8.0 * safeDt);
     for (let i = 0; i < this.sectorEntries.length; i++) {
       const entry = this.sectorEntries[i];
       const isWinner = hasWinner && i === this.winnerIndex;
       const targetLift = isWinner ? 0.025 : 0;
-      const targetDim = !hasWinner ? 1.0 : isWinner ? 1.04 : 0.74;
+      const targetDim = !hasWinner ? 1.0 : isWinner ? 1.05 : 0.88;
 
       const dLift = targetLift - entry.currentLift;
       const dDim = targetDim - entry.currentDim;
@@ -1434,9 +1434,9 @@ export class HorologicalWheel {
       entry.wedgeMat.color.copy(entry.baseColor).multiplyScalar(entry.currentDim);
 
       if (entry.labelMat) {
-        const textBrightness = !hasWinner ? 1.0 : isWinner ? 1.04 : 0.74;
+        const textBrightness = !hasWinner ? 1.0 : isWinner ? 1.05 : 0.92;
         entry.labelMat.color.setScalar(textBrightness);
-        entry.labelMat.emissiveIntensity = !hasWinner ? 0.08 : isWinner ? 0.12 : 0.04;
+        entry.labelMat.emissiveIntensity = !hasWinner ? 0.08 : isWinner ? 0.14 : 0.05;
       }
     }
 
